@@ -359,6 +359,9 @@ const DEFS: Def[] = [
       { key: 'memberId', label: 'Your member ID', type: 'text', sensitivity: 'secret' },
       { key: 'groupNumber', label: 'Group number', type: 'text', sensitivity: 'secret' },
       { key: 'premium', label: 'Premium', type: 'money', periodic: true },
+      // With the premium, these put the policy among your recurring bills (Subscriptions & services shows it from here).
+      { key: 'nextPayment', label: 'Next payment', type: 'date', remind: true },
+      { key: 'paidWith', label: 'Paid with', type: 'record', to: ['financial_accounts'], hint: 'The card or account it charges' },
       // Who and what a policy covers have their own parts; these are the two numbers people look up.
       { key: 'coverageAmount', label: 'Coverage amount', type: 'money', hint: 'The most it pays, e.g. $500,000 life or $300,000 liability' },
       { key: 'deductible', label: 'Deductible', type: 'money' },
@@ -387,6 +390,15 @@ const DEFS: Def[] = [
       // Live balances can come later from a synced account or the latest statement.
       { key: 'balance', label: 'Amount owed', type: 'money', sensitivity: 'secret', when: { part: 'kind', in: ['loan', 'mortgage'] } },
       { key: 'balanceAsOf', label: 'As of', type: 'date', when: { part: 'kind', in: ['loan', 'mortgage'] } },
+      // The payment: what the loan bills you, so it shows with your other recurring bills (Subscriptions & services
+      // reads it from here, never a copy). Each payment made is a Transaction pointing to this account.
+      { key: 'payment', label: 'Payment', type: 'money', periodic: true, periodDefault: 'month', hint: 'What you pay each time, e.g. $412 a month', when: { part: 'kind', in: ['loan', 'mortgage'] } },
+      { key: 'nextPayment', label: 'Next payment', type: 'date', remind: true, when: { part: 'kind', in: ['loan', 'mortgage'] } },
+      { key: 'paidFrom', label: 'Paid from', type: 'record', to: ['financial_accounts'], hint: 'The account the payments come out of', when: { part: 'kind', in: ['loan', 'mortgage'] } },
+      { key: 'autopay', label: 'Automatic payments', type: 'boolean', when: { part: 'kind', in: ['loan', 'mortgage'] } },
+      { key: 'interestRate', label: 'Interest rate (%)', type: 'number', hint: 'The APR, e.g. 6.9', when: { part: 'kind', in: ['loan', 'mortgage'] } },
+      { key: 'originalAmount', label: 'Amount borrowed', type: 'money', when: { part: 'kind', in: ['loan', 'mortgage'] } },
+      { key: 'payoffDate', label: 'Paid off by', type: 'date', hint: 'When the last payment is due', when: { part: 'kind', in: ['loan', 'mortgage'] } },
       { key: 'ownedWith', label: 'Owned with', type: 'party', many: true, hint: 'Anyone on the account with you' },
       { key: 'status', label: 'Status', type: 'enum', options: o('current', 'past_due=Past due', 'charged_off=Charged off', 'in_collections=In collections', 'settled', 'paid_in_full=Paid in full', 'closed') },
       { key: 'statusSince', label: 'Status since', type: 'date' },
@@ -421,7 +433,7 @@ const DEFS: Def[] = [
       { key: 'method', label: 'How', type: 'enum', options: o('card', 'bank_transfer=Bank transfer', 'direct_deposit=Direct deposit', 'check', 'cash', 'app=Payment app (Venmo, Cash App…)', 'benefits_card=Benefits card (EBT…)', 'autopay=Automatic payment', 'other') },
       { key: 'description', label: 'Description', type: 'text', hint: 'As it reads on your statement' },
       { key: 'reference', label: 'Reference or check number', type: 'text' },
-      { key: 'entry', label: 'Details in', type: 'record', to: ['income', 'receipts', 'subscriptions', 'insurance', 'vehicles', 'real_estate', 'residences'], hint: 'The income entry, receipt, subscription or bill this payment is' },
+      { key: 'entry', label: 'Details in', type: 'record', to: ['income', 'receipts', 'subscriptions', 'insurance', 'financial_accounts', 'vehicles', 'real_estate', 'residences'], hint: 'The income entry, receipt, subscription, policy, loan or bill this payment is' },
     ],
   },
   {
@@ -518,10 +530,11 @@ const DEFS: Def[] = [
     // Transaction (or a Receipt) pointing here through "Details in", so the history of payments isn't repeated. The price
     // here is what you agreed to; a charge that differs is a price change worth showing. Facts true for everyone (how to
     // cancel, their published terms) belong on the provider's own page, not here: this is what's true for you.
-    // Started and ended are the entry's dates. Insurance, loans and leases keep their own categories.
+    // Started and ended are the entry's dates. Insurance and loans keep their own categories: this page shows their
+    // premiums and payments read from there, so every recurring bill is in one view and none is stored twice.
     id: 'subscriptions', label: 'Subscriptions & services', noun: 'subscription', group: 'money', sensitivity: 'sensitive', dated: true, publicable: false,
     documents: 'invoice', documentsHint: 'Bills, the terms you agreed to, cancellation confirmations',
-    description: 'Streaming, apps, phone, internet, utilities and anything else that bills you again and again: what it costs, how it’s billed and how to get out of it.',
+    description: 'Streaming, apps, phone, internet, utilities and anything else that bills you again and again: what it costs, how it’s billed and how to get out of it. Insurance premiums and loan payments show here too, from their own entries.',
     title: '{provider} · {plan}',
     parts: [
       { key: 'provider', label: 'Provider', type: 'party', expects: 'organisation', required: true, hint: 'Who provides it, e.g. Netflix or your power company' },

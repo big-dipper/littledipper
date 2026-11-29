@@ -5,6 +5,7 @@ import { ErrorNote, Loading, useAction, useAsync } from '../../ui';
 import { byWhom, Details, duration, EntryCard, fetchCatalog, fmtRange, groupOf, Lock, money, Mono, perMonth, RecordEditor, useContactsLite, type ContactLite, type Domain, type Rec, type Version } from '../../life';
 import { plural } from './LifeHub';
 import { CopyList, SendCopy } from './Copies';
+import { loadOtherBills, type Bill, type Periodic } from '../../bills';
 
 
 /** A sentence that explains why a category is worth filling in. */
@@ -62,27 +63,59 @@ function IncomeTotals({ items }: { items: Rec[] }) {
 }
 
 /**
- * Subscriptions at a glance, from the entries' agreed prices: what the ones still running come to a month and a year,
- * and which charge comes next. A cancelled or ended one doesn't count.
+ * Every recurring bill at a glance: the subscriptions still running, plus insurance premiums and loan payments read
+ * from their own entries. What they come to a month and a year, and which charge comes next.
  */
-function SubscriptionTotals({ items, contacts }: { items: Rec[]; contacts: ContactLite[] }) {
+function SubscriptionTotals({ items, others, contacts }: { items: Rec[]; others: Bill[]; contacts: ContactLite[] }) {
   const today = new Date().toISOString().slice(0, 10);
   const running = items.filter((r) => r.data.status !== 'cancelled' && (!r.validTo || r.validTo >= today.slice(0, r.validTo.length)));
-  const month = sums(running.map((r) => [{ ...r, data: { price: r.data.price ? { ...(r.data.price as Money), amount: perMonth(r.data.price as Money & { period?: string }) } : undefined } }, 1] as [Rec, number]), 'price');
-  const next = running.filter((r) => typeof r.data.nextCharge === 'string' && r.data.nextCharge >= today).sort((a, b) => String(a.data.nextCharge).localeCompare(String(b.data.nextCharge)))[0];
+  const all = [
+    ...running.map((r) => ({ provider: r.data.provider, amount: r.data.price as Periodic | undefined, next: r.data.nextCharge as string | undefined })),
+    ...others.map((b) => ({ provider: b.provider, amount: b.amount ?? undefined, next: b.next ?? undefined })),
+  ];
+  const by = new Map<string, number>();
+  for (const b of all) if (b.amount?.currency) by.set(b.amount.currency, (by.get(b.amount.currency) ?? 0) + perMonth(b.amount));
+  const month: Money[] = [...by].filter(([, a]) => a > 0).map(([currency, amount]) => ({ currency, amount: Math.round(amount * 100) / 100 }));
+  const next = all.filter((b) => b.next && b.next >= today).sort((a, b) => String(a.next).localeCompare(String(b.next)))[0];
   const who = (id: unknown) => contacts.find((c) => c.id === id)?.name ?? '';
   const trials = running.filter((r) => r.data.status === 'trial').length;
+  const counts = [running.length ? `${running.length} subscription${running.length === 1 ? '' : 's'}` : '', others.length ? `${others.length} other bill${others.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(' + ');
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 14, marginTop: 22 }}>
       <div className="card" style={{ padding: '18px 22px', gap: 4 }}>
         <div className="card-kicker">A month</div>
         <div className="card-title" style={{ fontSize: 24 }}>{sumText(month)}</div>
-        <div className="text-muted" style={{ fontSize: 12 }}>{running.length} running{trials ? `, ${trials} on a free trial` : ''}{month.length ? ` · ${sumText(month.map((m) => ({ ...m, amount: Math.round(m.amount * 12) })))} a year` : ''}</div>
+        <div className="text-muted" style={{ fontSize: 12 }}>{counts}{trials ? `, ${trials} on a free trial` : ''}{month.length ? ` · ${sumText(month.map((m) => ({ ...m, amount: Math.round(m.amount * 12) })))} a year` : ''}</div>
       </div>
       <div className="card" style={{ padding: '18px 22px', gap: 4 }}>
         <div className="card-kicker">Next charge</div>
-        <div className="card-title" style={{ fontSize: 24 }}>{next ? shortDate(`${String(next.data.nextCharge)}T12:00:00`) : 'None on file'}</div>
-        <div className="text-muted" style={{ fontSize: 12 }}>{next ? [who(next.data.provider), next.data.price ? money(next.data.price as Money) : ''].filter(Boolean).join(' · ') : 'Add the next charge date and it shows here and on Home'}</div>
+        <div className="card-title" style={{ fontSize: 24 }}>{next ? shortDate(`${next.next}T12:00:00`) : 'None on file'}</div>
+        <div className="text-muted" style={{ fontSize: 12 }}>{next ? [who(next.provider), next.amount ? money(next.amount) : ''].filter(Boolean).join(' · ') : 'Add the next charge date and it shows here and on Home'}</div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Insurance premiums and loan payments, shown here but kept in their own categories: each line opens the entry's
+ * category, searched for the provider. Nothing is copied, so a change there shows here.
+ */
+function AlsoBillingYou({ bills, contacts }: { bills: Bill[]; contacts: ContactLite[] }) {
+  const who = (id: string) => contacts.find((c) => c.id === id)?.name ?? '';
+  const price = (m: Periodic | null) => (m?.currency ? `${money(m)}${m.period && m.period !== 'once' ? ` a ${m.period}` : ''}` : '');
+  return (
+    <div style={{ marginTop: 30 }}>
+      <h4>Also billing you</h4>
+      <p className="text-muted" style={{ fontSize: 13, margin: '0 0 10px' }}>Insurance premiums and loan payments, from their own entries. Change them there.</p>
+      <div className="card" style={{ padding: '8px 24px', gap: 0 }}>
+        {bills.map((b) => (
+          <Link key={b.id} to={`/admin/life/${b.domain}?q=${encodeURIComponent(who(b.provider))}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 16, padding: '12px 0', borderBottom: '1px solid var(--color-divider)', textDecoration: 'none', color: 'inherit', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 14 }}>{[who(b.provider), b.what].filter(Boolean).join(' · ')} <span className="text-muted" style={{ fontSize: 12 }}>· in {b.domainLabel}</span></span>
+            <span className="text-muted" style={{ fontSize: 13, textAlign: 'right' }}>
+              {price(b.amount) || (b.domain === 'insurance' ? 'Add the premium' : 'Add the payment')}{b.next ? ` · next ${shortDate(`${b.next}T12:00:00`)}` : ''}
+            </span>
+          </Link>
+        ))}
       </div>
     </div>
   );
@@ -191,6 +224,8 @@ function AlsoOnFile({ contacts }: { contacts: ContactLite[] }) {
 export default function Category() {
   const { domain = '' } = useParams();
   const contacts = useContactsLite();
+  // Subscriptions & services also shows the bills that live elsewhere (insurance, loans), read from there.
+  const { data: others } = useAsync(() => (domain === 'subscriptions' ? loadOtherBills() : Promise.resolve([] as Bill[])), [domain]);
   const { data: catalog, reload: reloadCatalog } = useAsync(fetchCatalog, []);
   // Each entry carries the names of what it links to, so details read "Covers: 2019 Subaru Outback".
   const { data, error, reload } = useAsync(() => get<{ items: Rec[]; linked?: Record<string, string> }>(`/api/data/${domain}`).then((r) => ({ ...r, items: r.items.map((x) => ({ ...x, linked: r.linked })) })), [domain]);
@@ -245,7 +280,7 @@ export default function Category() {
       </div>
 
       {d.id === 'income' && data.items.length > 0 && <IncomeTotals items={data.items} />}
-      {d.id === 'subscriptions' && data.items.length > 0 && <SubscriptionTotals items={data.items} contacts={contacts} />}
+      {d.id === 'subscriptions' && (data.items.length > 0 || (others?.length ?? 0) > 0) && <SubscriptionTotals items={data.items} others={others ?? []} contacts={contacts} />}
 
       {searchable && (
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginTop: 22 }}>
@@ -303,6 +338,7 @@ export default function Category() {
       )}
 
       {d.id === 'health_basics' && <AlsoOnFile contacts={contacts} />}
+      {d.id === 'subscriptions' && others && others.length > 0 && <AlsoBillingYou bills={others} contacts={contacts} />}
 
       {deleted && deleted.items.length > 0 && (
         <div style={{ marginTop: 30 }}>

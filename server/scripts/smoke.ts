@@ -160,6 +160,12 @@ async function main() {
     const rcpt = await a.call('POST', '/api/data/receipts', { data: { merchant: stream.id, category: 'subscriptions', subscription: sub.id } });
     const tx = await a.call('POST', '/api/data/transactions', { data: { date: '2026-11-01', direction: 'out', amount: { amount: 9.99, currency: 'USD' }, counterparty: stream.id, category: 'subscriptions', entry: sub.id } });
     ok(rcpt.data.subscription === sub.id && tx.data.entry === sub.id, 'a receipt and a charge both point to their subscription');
+    // A loan's payment and a policy's next payment live on their own entries (the subscriptions page reads them there).
+    const loan = await a.call('POST', '/api/data/financial_accounts', { data: { kind: 'loan', institution: stream.id, payment: { amount: 412.37, currency: 'USD' }, nextPayment: '2026-12-15', autopay: true } });
+    ok(loan.data.payment.period === 'month', 'a loan payment is monthly unless it says otherwise');
+    await a.call('POST', '/api/data/financial_accounts', { data: { kind: 'checking', institution: stream.id, payment: { amount: 5, currency: 'USD', period: 'month' } } }, [400]);
+    ok(true, 'a checking account can’t have a loan payment');
+    await a.call('DELETE', `/api/data/financial_accounts/${loan.id}`);
     ok((await a.call('GET', `/api/parties/${stream.id}`)).usedBy.some((u: { domain: string; part: string }) => u.domain === 'subscriptions' && u.part === 'provider'), 'the provider’s page knows it bills you');
     for (const id of [tx.id, rcpt.id, sub.id]) await a.call('DELETE', `/api/data/${id === sub.id ? 'subscriptions' : id === tx.id ? 'transactions' : 'receipts'}/${id}`);
     await a.call('DELETE', `/api/parties/${stream.id}`);

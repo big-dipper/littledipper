@@ -1150,6 +1150,14 @@
           "type": "money",
           "required": false
         },
+        "nextPayment": {
+          "type": "date",
+          "required": false
+        },
+        "paidWith": {
+          "type": "record",
+          "required": false
+        },
         "coverageAmount": {
           "type": "money",
           "required": false
@@ -1225,6 +1233,34 @@
           "required": false
         },
         "balanceAsOf": {
+          "type": "date",
+          "required": false
+        },
+        "payment": {
+          "type": "money",
+          "required": false
+        },
+        "nextPayment": {
+          "type": "date",
+          "required": false
+        },
+        "paidFrom": {
+          "type": "record",
+          "required": false
+        },
+        "autopay": {
+          "type": "boolean",
+          "required": false
+        },
+        "interestRate": {
+          "type": "number",
+          "required": false
+        },
+        "originalAmount": {
+          "type": "money",
+          "required": false
+        },
+        "payoffDate": {
           "type": "date",
           "required": false
         },

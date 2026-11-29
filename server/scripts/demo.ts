@@ -177,10 +177,10 @@ async function run() {
   const checking = await add('financial_accounts', { kind: 'checking', institution: bank, nickname: 'Everyday', number: '000123456789', routingNumber: '123000848', status: 'current' }, { validFrom: '2019-07' });
   const car = await add('vehicles', { kind: 'car', make: 'Subaru', model: 'Outback', year: 2019, vin: '4S4BSANC5K3123456', registeredIn: 'US-OR', registrationExpires: '2027-03', heldAs: 'financed' }, { validFrom: '2019-09' });
   const loan = await add('valuables', { kind: 'jewelry', name: 'Grandmother’s gold ring', value: { amount: 1800, currency: 'USD' }, valueAsOf: '2024-06' });
-  await add('financial_accounts', { kind: 'loan', institution: bank, finances: car, status: 'current' }, { validFrom: '2019-09' });
+  await add('financial_accounts', { kind: 'loan', institution: bank, nickname: 'Car loan', finances: car, status: 'current', payment: { amount: 412.37, currency: 'USD', period: 'month' }, nextPayment: '2026-12-15', paidFrom: checking, autopay: true, interestRate: 5.9, originalAmount: { amount: 24000, currency: 'USD' }, payoffDate: '2027-09' }, { validFrom: '2019-09' });
   const debit = await add('financial_accounts', { kind: 'debit_card', institution: bank, cardLast4: '4821', account: checking, status: 'current' }, { validFrom: '2023-02' });
   const nwMutual = await party('Northwest Mutual');
-  await add('insurance', { kind: 'auto', insurer: nwMutual, premium: { amount: 96, currency: 'USD', period: 'month' }, coversThings: [car], coversPeople: [robin] }, { validFrom: '2025-01' });
+  await add('insurance', { kind: 'auto', insurer: nwMutual, premium: { amount: 96, currency: 'USD', period: 'month' }, nextPayment: '2026-12-28', paidWith: checking, coversThings: [car], coversPeople: [robin] }, { validFrom: '2025-01' });
   const blueBottle = await party('Blue Bottle');
   const coffee = await add('receipts', { merchant: blueBottle, purchased: '2026-10-01', total: { amount: 12.5, currency: 'USD' }, category: 'dining', paymentMethod: 'cash' });
   // Transactions: the plain story of money moving, pointing to the income entry or receipt where there is one.

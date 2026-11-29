@@ -6834,6 +6834,19 @@
             "$ref": "#/components/schemas/Money",
             "x-part-type": "money"
           },
+          "nextPayment": {
+            "title": "Next payment",
+            "type": "string",
+            "pattern": "^\\d{4}(-\\d{2}(-\\d{2})?)?$",
+            "description": "Partial ISO date: YYYY, YYYY-MM or YYYY-MM-DD.",
+            "x-part-type": "date"
+          },
+          "paidWith": {
+            "title": "Paid with",
+            "description": "Id of an entry in financial_accounts.",
+            "type": "string",
+            "x-part-type": "record"
+          },
           "coverageAmount": {
             "title": "Coverage amount",
             "description": "The most it pays, e.g. $500,000 life or $300,000 liability",
@@ -6962,6 +6975,48 @@
             "type": "string",
             "pattern": "^\\d{4}(-\\d{2}(-\\d{2})?)?$",
             "description": "Partial ISO date: YYYY, YYYY-MM or YYYY-MM-DD.",
+            "x-part-type": "date"
+          },
+          "payment": {
+            "title": "Payment",
+            "description": "What you pay each time, e.g. $412 a month",
+            "$ref": "#/components/schemas/Money",
+            "x-part-type": "money"
+          },
+          "nextPayment": {
+            "title": "Next payment",
+            "type": "string",
+            "pattern": "^\\d{4}(-\\d{2}(-\\d{2})?)?$",
+            "description": "Partial ISO date: YYYY, YYYY-MM or YYYY-MM-DD.",
+            "x-part-type": "date"
+          },
+          "paidFrom": {
+            "title": "Paid from",
+            "description": "Id of an entry in financial_accounts.",
+            "type": "string",
+            "x-part-type": "record"
+          },
+          "autopay": {
+            "title": "Automatic payments",
+            "type": "boolean",
+            "x-part-type": "boolean"
+          },
+          "interestRate": {
+            "title": "Interest rate (%)",
+            "description": "The APR, e.g. 6.9",
+            "type": "number",
+            "x-part-type": "number"
+          },
+          "originalAmount": {
+            "title": "Amount borrowed",
+            "$ref": "#/components/schemas/Money",
+            "x-part-type": "money"
+          },
+          "payoffDate": {
+            "title": "Paid off by",
+            "description": "When the last payment is due Partial ISO date: YYYY, YYYY-MM or YYYY-MM-DD.",
+            "type": "string",
+            "pattern": "^\\d{4}(-\\d{2}(-\\d{2})?)?$",
             "x-part-type": "date"
           },
           "ownedWith": {
@@ -7212,7 +7267,7 @@
           },
           "entry": {
             "title": "Details in",
-            "description": "Id of an entry in income or receipts or subscriptions or insurance or vehicles or real_estate or residences.",
+            "description": "Id of an entry in income or receipts or subscriptions or insurance or financial_accounts or vehicles or real_estate or residences.",
             "type": "string",
             "x-part-type": "record"
           }
@@ -7740,7 +7795,7 @@
       },
       "Record_subscriptions": {
         "title": "Subscriptions & services",
-        "description": "Streaming, apps, phone, internet, utilities and anything else that bills you again and again: what it costs, how it’s billed and how to get out of it. One subscription per entry. Default sensitivity: sensitive. Dated: entries carry validFrom and validTo.",
+        "description": "Streaming, apps, phone, internet, utilities and anything else that bills you again and again: what it costs, how it’s billed and how to get out of it. Insurance premiums and loan payments show here too, from their own entries. One subscription per entry. Default sensitivity: sensitive. Dated: entries carry validFrom and validTo.",
         "type": "object",
         "properties": {
           "provider": {
