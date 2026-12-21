@@ -24,6 +24,8 @@ export type NodeDoc = Doc & {
   /** When a backup last reached the owner's own device (downloaded, or saved to their chosen folder). */
   lastDeviceCopyAt?: string | null;
   lastDeviceCopyVia?: 'download' | 'folder' | null;
+  /** Sealed copies at a second company, on nodes Big Dipper hosts (see offsite.ts). */
+  offsite?: import('./offsite.js').OffsiteState;
   /** When the owner last saved a recovery kit. Without one, no backup can be restored anywhere else. */
   recoveryKitSavedAt?: string | null;
   blockedNodeIds?: string[];

@@ -6,6 +6,7 @@ import { fingerprint, encryptWithPassphrase, decrypt, isEncrypted } from '../cry
 import { audit, ownerActor, systemActor } from '../audit.js';
 import { bad, COOKIE, cookieOpts, HttpError, issueKey, rateLimit, requireOwner, requireSession, requireSetup, startSession, deviceLabel, type ApiKeyDoc } from '../auth.js';
 import { canonicalUrl, checkClaimToken, descriptor, displayAddr, getNode, issueClaimLink, type NodeDoc } from '../node.js';
+import { offsiteStatus, sendOffsite, setOffsite } from '../offsite.js';
 import { backupBundle, createBackup, deviceCopyStatus, listBackups, markDeviceCopy, recoveryKitStatus, restoreBackup, restoreOnFreshNode, RestoreError } from '../backups.js';
 import { publicName } from '../profile.js';
 import { DEMO } from '../demo.js';
@@ -112,6 +113,7 @@ async function nodeOut() {
     // The shared demo can't save either (see demo.ts), so it never asks.
     deviceBackup: DEMO ? { ...deviceCopyStatus(n), due: false } : deviceCopyStatus(n),
     recoveryKit: DEMO ? { ...recoveryKitStatus(n), due: false } : recoveryKitStatus(n),
+    offsite: offsiteStatus(n),
     reconnect: await toReconnect(n),
     endedForSafety: await endedForSafety(),
     publicViewsToday: n.publicViews?.day === new Date().toISOString().slice(0, 10) ? n.publicViews.count : 0,
@@ -303,7 +305,22 @@ export default async function nodeRoutes(app: FastifyInstance) {
   // ── backups, export, recovery kit ─────────────────────────────────────
   app.get('/api/node/backups', async (req) => {
     await requireOwner(req, 'owner:read');
-    return { items: await listBackups(), schedule: 'Nightly at 03:00 · encrypted with your owner key · kept 30 days', destination: `${config.dataDir}/backups`, deviceBackup: deviceCopyStatus(await getNode()) };
+    return { items: await listBackups(), schedule: 'Nightly at 03:00 · encrypted with your owner key · kept 30 days', destination: `${config.dataDir}/backups`, deviceBackup: deviceCopyStatus(await getNode()), offsite: offsiteStatus(await getNode()) };
+  });
+
+  /** The owner's switch for sealed copies at a second company. Turning it off can delete the copies already there. */
+  app.put('/api/node/backups/offsite', async (req) => {
+    const p = await requireSession(req);
+    if (!p.isSession) throw bad('session_required');
+    const b = (req.body || {}) as { enabled?: unknown; deleteExisting?: unknown };
+    if (typeof b.enabled !== 'boolean') throw bad('invalid_value', 'Say whether sealed copies are on or off');
+    const out = await setOffsite(b.enabled, b.deleteExisting === true, p.key._id).catch((e: Error & { code?: string }) => {
+      if (e.code === 'not_hosted') throw new HttpError(409, 'not_hosted', 'Sealed copies at a second company are for Little Dippers that Big Dipper hosts.');
+      throw e;
+    });
+    // Turned back on: send the newest backup now rather than waiting for tonight.
+    if (b.enabled) { const [latest] = await listBackups(); if (latest?.available) void sendOffsite(latest); }
+    return out;
   });
 
   /** One backup as a single .ldbackup file for the owner's device. ?via=folder when the app saved it to their chosen folder. */
@@ -323,6 +340,7 @@ export default async function nodeRoutes(app: FastifyInstance) {
     const p = await requireSession(req);
     const b = await createBackup('manual');
     await audit({ actor: ownerActor(p.key._id), action: 'backup.create', resource: `backups/${b._id}`, text: `Backup completed · ${b.documents} documents`, tone: 'system' });
+    void sendOffsite(b); // in the background: the owner needn't wait for the upload
     reply.code(201);
     return b;
   });

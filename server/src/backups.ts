@@ -8,11 +8,14 @@ import type { Keystore } from './ctx.js';
 import { audit, systemActor } from './audit.js';
 import { getNode, reconcileHost } from './node.js';
 import type { Doc } from './store/index.js';
+import { DEVICE_COPY_DAYS_WITH_OFFSITE, offsiteStatus, sendOffsite } from './offsite.js';
 
 export type BackupDoc = Doc & {
   at: string; size: number; documents: number; file: string; reason: 'scheduled' | 'manual' | 'pre-update' | 'pre-restore';
   /** File contents this backup needs, kept once each in backups/blobs (already encrypted). */
   blobs?: string[];
+  /** When a sealed copy of it reached the second company (hosted nodes only). */
+  offsiteAt?: string;
 };
 
 const KEEP_DAYS = 30;
@@ -120,9 +123,12 @@ export async function markDeviceCopy(via: 'download' | 'folder') {
   await ctx.store.update('nodes', n._id, { lastDeviceCopyAt: new Date().toISOString(), lastDeviceCopyVia: via });
 }
 
-export function deviceCopyStatus(n: { lastDeviceCopyAt?: string | null; lastDeviceCopyVia?: string | null }) {
+export function deviceCopyStatus(n: { lastDeviceCopyAt?: string | null; lastDeviceCopyVia?: string | null; offsite?: import('./offsite.js').OffsiteState }) {
   const last = n.lastDeviceCopyAt ?? null;
-  return { lastAt: last, via: n.lastDeviceCopyVia ?? null, remindAfterDays: DEVICE_COPY_DAYS, due: !last || Date.now() - Date.parse(last) > DEVICE_COPY_DAYS * 86400_000 };
+  // While sealed copies are reaching a second company, a device copy is asked for monthly rather than weekly.
+  const o = offsiteStatus(n);
+  const days = o.available && o.healthy ? DEVICE_COPY_DAYS_WITH_OFFSITE : DEVICE_COPY_DAYS;
+  return { lastAt: last, via: n.lastDeviceCopyVia ?? null, remindAfterDays: days, due: !last || Date.now() - Date.parse(last) > days * 86400_000 };
 }
 
 /**
@@ -215,6 +221,7 @@ export function scheduleBackups(log: (m: string) => void) {
         const b = await createBackup('scheduled');
         await audit({ actor: systemActor, action: 'backup.create', resource: `backups/${b._id}`, text: `Nightly backup completed · ${b.documents} documents`, tone: 'system' });
         log(`Nightly backup ${b._id} (${b.documents} documents)`);
+        if (await sendOffsite(b)) log(`Sealed copy of ${b._id} sent off-site`);
       }
     } catch (e) {
       log(`Backup failed: ${(e as Error).message}`);
