@@ -98,6 +98,21 @@ export async function buildApp(opts: { onRoute?: (method: string, url: string) =
   await app.register(aiRoutes);
   await app.register(importRoutes);
 
+  /**
+   * The app's security policy, enforced by the browser: only this node's own code runs here, nothing is loaded from
+   * anywhere else, and no other site can show this app in a frame. The single exception, on nodes Big Dipper hosts,
+   * is the pay window (a page on its own address, walled off from everything in the app).
+   */
+  const securityHeaders = () => ({
+    'content-security-policy': [
+      "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
+      "font-src 'self' data:", "connect-src 'self'", `frame-src 'self' blob:${config.payOrigin ? ` ${config.payOrigin}` : ''}`,
+      "frame-ancestors 'none'", "object-src 'none'", "base-uri 'self'", "form-action 'self'",
+    ].join('; '),
+    'x-content-type-options': 'nosniff',
+    'referrer-policy': 'same-origin',
+  });
+
   // The React app: built files from web/dist; every other non-API GET gets index.html.
   const root = config.webDist;
   // Read on each request (it's tiny), so a new web build shows up without restarting the node.
@@ -114,7 +129,7 @@ export async function buildApp(opts: { onRoute?: (method: string, url: string) =
         if (urlPath.startsWith('/assets/')) reply.header('cache-control', 'public, max-age=31536000, immutable');
         return reply.send(readFileSync(file));
       }
-      return reply.type('text/html; charset=utf-8').header('cache-control', 'no-cache').send(html);
+      return reply.type('text/html; charset=utf-8').header('cache-control', 'no-cache').headers(securityHeaders()).send(html);
     }
     return reply.code(404).send({ code: 'not_found', message: `No route for ${req.method} ${urlPath}` });
   });

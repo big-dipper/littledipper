@@ -30,6 +30,8 @@ export const config = {
   host: process.env.HOST || '0.0.0.0',
   /** The host address this instance was deployed with. Configuration, never hard-coded. */
   hostUrl: publicUrl(),
+  /** On nodes Big Dipper hosts: the one outside page this app may show, the pay window (see billing.ts). */
+  payOrigin: process.env.LD_HOSTED_BY === 'bigdipper' ? (process.env.LD_PAY_ORIGIN || 'https://pay.thebigdipper.org').replace(/\/+$/, '') : '',
   dataDir: path.resolve(process.env.LD_DATA_DIR || './data'),
   /** Built web app to serve. */
   webDist: path.resolve(process.env.LD_WEB_DIST || new URL('../../web/dist', import.meta.url).pathname),

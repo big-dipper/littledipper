@@ -7,6 +7,7 @@
  * The plan is cached on the node so Home can mention it without asking Big Dipper on every page load.
  */
 import { ctx } from './ctx.js';
+import { config } from './config.js';
 import { canonicalUrl, getNode } from './node.js';
 import { callBigDipper, hostedByBigDipper } from './offsite.js';
 
@@ -51,11 +52,15 @@ export function planSummary(n: { billing?: BillingState }) {
     : p.state === 'needs_card' ? 'needs_card'
     : p.state === 'trial' && !p.card && daysLeft !== null && daysLeft <= REMIND_DAYS ? 'trial_ending'
     : null;
-  return { available: true as const, plan: p, daysLeft, nudge };
+  return { available: true as const, plan: p, daysLeft, nudge, payOrigin: config.payOrigin || null };
 }
 
-export async function checkoutLink() {
-  return callBigDipper<{ url: string }>('billing.checkout', { returnUrl: await returnUrl() });
+/** Stripe's checkout: in the pay window (embedded) or on Stripe's own page. */
+export async function checkoutLink(embedded = false) {
+  const r = await callBigDipper<{ url?: string; clientSecret?: string; payUrl?: string }>('billing.checkout', { returnUrl: await returnUrl(), embedded });
+  // The app may only frame the pay window's own address (its security policy says so too).
+  if (embedded && (!r.payUrl || !config.payOrigin || new URL(r.payUrl).origin !== config.payOrigin)) throw new Error('The pay window’s address isn’t the one this node trusts');
+  return r;
 }
 
 /** Back from checkout: keep the subscription it made, then look again. */

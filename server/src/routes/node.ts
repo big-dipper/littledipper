@@ -326,7 +326,7 @@ export default async function nodeRoutes(app: FastifyInstance) {
   /** A link to Stripe's checkout page, to add a card. */
   app.post('/api/node/billing/checkout', async (req) => {
     await ownerSession(req);
-    return checkoutLink();
+    return checkoutLink(((req.body || {}) as { embedded?: unknown }).embedded === true);
   });
   /** Back from checkout: Big Dipper says which subscription it made; then the plan is looked up again. */
   app.post('/api/node/billing/confirm', async (req) => {

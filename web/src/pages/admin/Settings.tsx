@@ -221,6 +221,48 @@ const day = (iso: string) => { const d = new Date(iso); return d.toLocaleDateStr
  * The hosting plan, on nodes Big Dipper hosts. Adding a card and managing billing happen on Stripe's own secure pages,
  * which send the owner straight back here: no outside code ever runs inside a Little Dipper.
  */
+/**
+ * The pay window: Stripe's form, on Big Dipper's pay page, shown in a window here. A different site, so the browser
+ * walls it off from everything in this app (and this app's security policy allows no other outside page). When it
+ * says "complete", we don't take its word: the node asks Big Dipper what actually happened.
+ */
+function PayWindow({ onDone, onClose, onFallback }: { onDone: (session: string) => void; onClose: () => void; onFallback: () => void }) {
+  const [src, setSrc] = useState<string | null>(null);
+  const [origin, setOrigin] = useState<string | null>(null);
+  const [trouble, setTrouble] = useState<string | null>(null);
+  useEffect(() => {
+    post<{ clientSecret?: string; payUrl?: string }>('/api/node/billing/checkout', { embedded: true })
+      .then((r) => {
+        if (!r.clientSecret || !r.payUrl) throw new Error('no pay window');
+        setOrigin(new URL(r.payUrl).origin);
+        setSrc(`${r.payUrl}#cs=${encodeURIComponent(r.clientSecret)}&origin=${encodeURIComponent(location.origin)}`);
+      })
+      .catch((e: Error) => setTrouble(e.message || 'The pay window couldn’t open.'));
+  }, []);
+  useEffect(() => {
+    if (!origin) return;
+    const on = (e: MessageEvent) => {
+      if (e.origin !== origin || (e.data as { source?: string })?.source !== 'big-dipper-pay') return;
+      const d = e.data as { status: string; session?: string };
+      if (d.status === 'complete' && d.session) onDone(d.session);
+      if (d.status === 'error') setTrouble('Stripe’s form couldn’t load here.');
+    };
+    window.addEventListener('message', on);
+    return () => window.removeEventListener('message', on);
+  }, [origin, onDone]);
+  return (
+    <Dialog title="Add a card" onClose={onClose} width={560} actions={<>
+      <button className="btn btn-ghost" onClick={onFallback} style={{ fontSize: 13 }}>Use Stripe’s own page instead</button>
+      <button className="btn btn-secondary" onClick={onClose}>Close</button>
+    </>}>
+      {trouble && <div role="alert" className="dialog-body">{trouble} You can use Stripe’s own page instead.</div>}
+      {src && !trouble && <iframe title="Stripe’s secure card form" src={src} allow="payment *" style={{ width: '100%', height: 620, border: 0, borderRadius: 12, background: '#fff' }} />}
+      {!src && !trouble && <div className="dialog-body text-muted">Opening Stripe’s secure form…</div>}
+      <div className="text-muted" style={{ fontSize: 12 }}>Stripe’s form runs in its own sealed window: it can’t see anything else in your Little Dipper.</div>
+    </Dialog>
+  );
+}
+
 function YourPlan() {
   const { node, refresh } = useAdmin();
   const toast = useToast();
@@ -228,6 +270,12 @@ function YourPlan() {
   const [params, setParams] = useSearchParams();
   const [b, setB] = useState(node.billing);
   const [going, setGoing] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const paid = async (session: string) => {
+    setPaying(false);
+    const r = await post<typeof node.billing>('/api/node/billing/confirm', { session }).catch(() => null);
+    if (r) { setB(r); const p = r.available ? r.plan : null; toast(p?.nextCharge ? `You're all set. Your first charge is ${day(p.nextCharge)}.` : "You're all set."); refresh(); }
+  };
   useEffect(() => {
     if (!node.billing.available) return;
     const back = params.get('billing');
@@ -268,12 +316,13 @@ function YourPlan() {
       <div style={{ fontSize: 14, maxWidth: 640 }}>{body}</div>
       {action && (
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-          <button className={`btn ${action === 'add' || amber ? 'btn-primary' : 'btn-secondary'}`} disabled={busy || going} onClick={() => go(action === 'add' ? '/api/node/billing/checkout' : '/api/node/billing/portal')}>
+          <button className={`btn ${action === 'add' || amber ? 'btn-primary' : 'btn-secondary'}`} disabled={busy || going} onClick={() => (action === 'add' && b.available && b.payOrigin ? setPaying(true) : go(action === 'add' ? '/api/node/billing/checkout' : '/api/node/billing/portal'))}>
             {going ? 'Opening Stripe…' : action === 'add' ? 'Add a card' : p?.state === 'past_due' ? 'Update your card' : 'Manage billing'}
           </button>
-          <span className="text-muted" style={{ fontSize: 13 }}>{action === 'add' ? 'On Stripe’s secure page. You come straight back here.' : 'Change your card, see receipts or cancel, on Stripe’s secure page.'}</span>
+          <span className="text-muted" style={{ fontSize: 13 }}>{action === 'add' ? (b.payOrigin ? `Stripe’s secure form, right here.${p?.state === 'trial' ? ' Nothing is charged until your trial ends.' : ''}` : 'On Stripe’s secure page. You come straight back here.') : 'Change your card, see receipts or cancel, on Stripe’s secure page.'}</span>
         </div>
       )}
+      {paying && <PayWindow onDone={paid} onClose={() => setPaying(false)} onFallback={() => { setPaying(false); go('/api/node/billing/checkout'); }} />}
       <div className="text-muted" style={{ fontSize: 12, maxWidth: 640 }}>Payments are handled by Stripe, through its Link service, so your statement reads LINK.COM* BIG DIPPER. Your card never touches your Little Dipper or Big Dipper.</div>
     </div>
   );

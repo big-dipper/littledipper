@@ -103,7 +103,7 @@ export type NodeInfo = {
 };
 export type Offsite = { available: false } | { available: true; enabled: boolean; place: string; lastAt: string | null; failures: number; healthy: boolean; homeAlert: boolean };
 export type Plan = { state: string; trialEnd: string | null; card: boolean; subscriptionId: string | null; nextCharge?: string | null; endsAt?: string | null; ended?: boolean; price?: string };
-export type Billing = { available: false } | { available: true; plan: Plan | null; daysLeft: number | null; nudge: 'trial_ending' | 'needs_card' | 'past_due' | null };
+export type Billing = { available: false } | { available: true; plan: Plan | null; daysLeft: number | null; nudge: 'trial_ending' | 'needs_card' | 'past_due' | null; payOrigin?: string | null };
 export type MessageStatus = 'queued' | 'sent' | 'delivered' | 'failed' | 'received' | 'read';
 export type Message = {
   id: string; contactId: string; conversationId: string; direction: 'in' | 'out'; kind: string; body: unknown; inReplyTo: string | null;
