@@ -240,7 +240,57 @@ function HostingTab() {
   );
 }
 
-type Backup = { _id: string; at: string; size: number; documents: number; reason: string; available: boolean };
+type Backup = { _id: string; at: string; size: number; documents: number; reason: string; available: boolean; offsiteAt?: string };
+
+/**
+ * Sealed copies at a second company (nodes Big Dipper hosts only). On by default; the owner can turn it off and,
+ * if they like, delete what's there. Calm facts, no warnings: what goes, where, who can open it, what we can see.
+ */
+function SecondCompany() {
+  const { node, refresh } = useAdmin();
+  const { run, busy } = useAction();
+  const [asking, setAsking] = useState(false);
+  const o = node.offsite;
+  if (!o.available) return null;
+  const set = async (enabled: boolean, deleteExisting = false) => {
+    const msg = enabled ? 'Sealed copies turned on' : deleteExisting ? 'Turned off, and the copies there deleted' : 'Turned off';
+    if (await run(() => put('/api/node/backups/offsite', { enabled, deleteExisting }), msg)) { setAsking(false); refresh(); }
+  };
+  const amber = o.enabled && o.failures > 0;
+  const status = !o.enabled ? 'Off'
+    : o.failures > 1 ? `No copy for ${o.failures} nights`
+    : o.failures === 1 ? 'Last night’s copy didn’t go out'
+    : o.lastAt ? `Sealed copy sent ${whenLabel(o.lastAt)}`
+    : 'The first sealed copy goes out with tonight’s backup';
+  return (
+    <div className="card" style={{ padding: '24px 26px', gap: 12, background: amber ? 'var(--color-accent-100)' : 'var(--color-accent-2-100)' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+        <div className="card-kicker">At a second company</div>
+        <Toggle on={o.enabled} label="Keep a sealed copy at a second company" onChange={() => (o.enabled ? setAsking(true) : set(true))} />
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <span aria-hidden style={{ width: 10, height: 10, borderRadius: '50%', background: !o.enabled ? 'var(--color-neutral-400, #999)' : amber ? 'var(--color-accent-500)' : 'var(--color-accent-2)' }} />
+        <span className="card-title" style={{ fontSize: 20 }}>{status}</span>
+      </div>
+      <div style={{ fontSize: 14, maxWidth: 640 }}>
+        {o.enabled
+          ? <>Every night a sealed copy of your backup goes to {o.place}, a different company from the one running your server. Only your recovery kit can open it.{amber && o.lastAt ? ` The last one went out ${whenLabel(o.lastAt)}; it tries again with the next backup.` : amber ? ' It tries again with the next backup.' : ''}</>
+          : <>Turned off. Your nightly backups stay on your Little Dipper, and on any device you save them to.</>}
+      </div>
+      <div className="text-muted" style={{ fontSize: 13, maxWidth: 640 }}>What we can see: when each copy arrives, and how big it is. Never what’s in it. Copies are kept 30 days.</div>
+      {asking && (
+        <Dialog title="Turn off sealed copies?" onClose={() => setAsking(false)} actions={<>
+          <button className="btn btn-secondary" onClick={() => setAsking(false)}>Cancel</button>
+          <button className="btn btn-secondary" disabled={busy} onClick={() => set(false, false)}>Turn off</button>
+          <button className="btn btn-primary" disabled={busy} onClick={() => set(false, true)}>Turn off and delete them</button>
+        </>}>
+          <div className="dialog-body">If this server is lost, only the copies on your devices can bring your Little Dipper back.</div>
+          <div className="dialog-body">The copies already at {o.place} expire within 30 days, or you can delete them now.</div>
+        </Dialog>
+      )}
+    </div>
+  );
+}
 
 /**
  * Copies on the owner's own device: nightly backups live on the same disk as the node, so one
@@ -262,7 +312,9 @@ function OnThisDevice() {
         <span className="card-title" style={{ fontSize: 20 }}>{status}</span>
       </div>
       <div style={{ fontSize: 14, maxWidth: 640 }}>
-        Your Little Dipper backs itself up every night, but those copies sit on the same disk as everything else. Keep one here too, so a lost server never means lost records.
+        {node.offsite.available && node.offsite.healthy
+          ? <>A sealed copy already goes to a second company each night. A copy here too means your life never depends on any company, us included.</>
+          : <>Your Little Dipper backs itself up every night, but those copies sit on the same disk as everything else. Keep one here too, so a lost server never means lost records.</>}
         {d.supported ? ' Pick a folder once and each new backup is saved there whenever this app is open. A folder synced by iCloud Drive, Dropbox or OneDrive keeps them safe off this computer too.' : ' This browser can only download them; Chrome and Edge can also save to a folder automatically.'}
       </div>
       {d.folderName && (
@@ -291,8 +343,9 @@ function OnThisDevice() {
 function BackupsTab() {
   const toast = useToast();
   const nav = useNavigate();
-  const { refresh } = useAdmin();
+  const { node, refresh } = useAdmin();
   const { run, busy } = useAction();
+  const offsite = node.offsite.available;
   const { data, reload } = useAsync(() => get<{ items: Backup[]; schedule: string; destination: string }>('/api/node/backups'), []);
   const [confirm, setConfirm] = useState<ConfirmCfg | null>(null);
   if (!data) return <Loading />;
@@ -312,6 +365,7 @@ function BackupsTab() {
   });
   return (
     <div style={{ display: 'grid', gap: 18 }}>
+      <SecondCompany />
       <OnThisDevice />
       <div className="card" style={{ padding: '22px 24px', gap: 10 }}>
         <div className="card-kicker">Schedule</div>
@@ -325,19 +379,20 @@ function BackupsTab() {
       </div>
       <div style={{ overflowX: 'auto' }}>
         <table className="table">
-          <thead><tr><th>Backup</th><th>Size</th><th>Documents</th><th></th></tr></thead>
+          <thead><tr><th>Backup</th><th>Size</th><th>Documents</th>{offsite && <th>Second company</th>}<th></th></tr></thead>
           <tbody>
             {data.items.map((b) => (
               <tr key={b._id}>
                 <td>{whenLabel(b.at)}{b.reason !== 'scheduled' && <span className="text-muted" style={{ fontSize: 12 }}> · {b.reason.replace('-', ' ')}</span>}</td>
                 <td>{bytes(b.size)}</td><td>{b.documents}</td>
+                {offsite && <td>{b.offsiteAt ? <span title={`Sent ${whenLabel(b.offsiteAt)}`}>✓</span> : <span className="text-muted">–</span>}</td>}
                 <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{b.available ? <>
                   <button className="btn btn-ghost" onClick={() => saveRow(b)} style={{ fontSize: 13 }}>Download</button>
                   <button className="btn btn-ghost" onClick={() => restore(b)} style={{ fontSize: 13 }}>Restore</button>
                 </> : <span className="text-muted" style={{ fontSize: 12 }}>File missing</span>}</td>
               </tr>
             ))}
-            {data.items.length === 0 && <tr><td colSpan={4} className="text-muted" style={{ fontSize: 14 }}>No backups yet. The first nightly backup runs at 03:00.</td></tr>}
+            {data.items.length === 0 && <tr><td colSpan={offsite ? 5 : 4} className="text-muted" style={{ fontSize: 14 }}>No backups yet. The first nightly backup runs at 03:00.</td></tr>}
           </tbody>
         </table>
       </div>

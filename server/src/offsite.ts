@@ -95,7 +95,7 @@ export async function setOffsite(enabled: boolean, deleteExisting: boolean, keyI
   await setState({ enabled, ...(enabled ? {} : { failures: 0, lastError: null }) });
   const text = enabled
     ? `You turned on sealed copies at ${OFFSITE_PLACE}`
-    : `You turned off sealed copies at ${OFFSITE_PLACE}${deleted !== null ? ` and deleted the ${deleted} there` : '. The ones there expire within 30 days'}`;
+    : `You turned off sealed copies at ${OFFSITE_PLACE}${deleted !== null ? ` and deleted ${deleted === 1 ? 'the 1 copy' : `the ${deleted} copies`} there` : '. The ones there expire within 30 days'}`;
   await audit({ actor: ownerActor(keyId), action: 'backup.offsite_setting', resource: `nodes/${n._id}`, text, tone: 'owner' });
   return { ...offsiteStatus(await getNode()), deleted };
 }
