@@ -214,6 +214,71 @@ function AddressTab() {
   );
 }
 
+/** A day as people say it: "Jan 20", with the year only when it isn't this year. */
+const day = (iso: string) => { const d = new Date(iso); return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(d.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) }); };
+
+/**
+ * The hosting plan, on nodes Big Dipper hosts. Adding a card and managing billing happen on Stripe's own secure pages,
+ * which send the owner straight back here: no outside code ever runs inside a Little Dipper.
+ */
+function YourPlan() {
+  const { node, refresh } = useAdmin();
+  const toast = useToast();
+  const { run, busy } = useAction();
+  const [params, setParams] = useSearchParams();
+  const [b, setB] = useState(node.billing);
+  const [going, setGoing] = useState(false);
+  useEffect(() => {
+    if (!node.billing.available) return;
+    const back = params.get('billing');
+    const session = params.get('session');
+    if (back) setParams({}, { replace: true });
+    (async () => {
+      if (back === 'done' && session) {
+        const r = await post<typeof node.billing>('/api/node/billing/confirm', { session }).catch(() => null);
+        if (r) { setB(r); const p = r.available ? r.plan : null; toast(p?.nextCharge ? `You're all set. Your first charge is ${day(p.nextCharge)}.` : "You're all set."); refresh(); return; }
+      }
+      if (back === 'cancelled') toast('No card added. Nothing has changed.');
+      const r = await get<typeof node.billing>('/api/node/billing').catch(() => null);
+      if (r) setB(r);
+    })();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!b.available) return null;
+  const p = b.plan;
+  const go = async (path: string) => {
+    setGoing(true);
+    const r = await run(() => post<{ url: string }>(path));
+    if (r && (r as { url?: string }).url) window.location.href = (r as { url: string }).url; else setGoing(false);
+  };
+  const price = p?.price || '$10 a month';
+  const amber = !!p && (p.state === 'past_due' || p.state === 'needs_card');
+  let title = 'Your plan'; let body = 'Checking your plan…'; let action: 'add' | 'manage' | null = null;
+  if (p) {
+    if (p.state === 'past_due') { title = 'Your last payment didn’t go through'; body = 'Update your card to keep your Little Dipper running. Nothing is lost.'; action = 'manage'; }
+    else if (p.state === 'needs_card') { title = 'Your free month has ended'; body = `Add a card to keep your Little Dipper running: ${price}. Nothing is lost while you decide.`; action = 'add'; }
+    else if (p.endsAt) { title = `Ends ${day(p.endsAt)}`; body = 'You cancelled. Your Little Dipper keeps running until then, and you can change your mind any time before.'; action = 'manage'; }
+    else if (p.state === 'trial' && !p.card) { title = p.trialEnd ? `Free until ${day(p.trialEnd)}` : 'Free trial'; body = `Then ${price}. Add a card now and nothing is charged until ${p.trialEnd ? day(p.trialEnd) : 'your trial ends'}.`; action = 'add'; }
+    else if (p.state === 'trial') { title = p.trialEnd ? `Free until ${day(p.trialEnd)}` : 'Free trial'; body = `Then ${price} on the card you added.${p.nextCharge ? ` Your first charge is ${day(p.nextCharge)}.` : ''}`; action = 'manage'; }
+    else { title = price; body = p.nextCharge ? `Your next charge is ${day(p.nextCharge)}.` : 'Thank you for keeping Little Dipper going.'; action = 'manage'; }
+  }
+  return (
+    <div className="card" style={{ padding: '24px 26px', gap: 12, background: amber ? 'var(--color-accent-100)' : 'var(--color-accent-2-100)' }}>
+      <div className="card-kicker">Your plan</div>
+      <div className="card-title" style={{ fontSize: 22 }}>{title}</div>
+      <div style={{ fontSize: 14, maxWidth: 640 }}>{body}</div>
+      {action && (
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <button className={`btn ${action === 'add' || amber ? 'btn-primary' : 'btn-secondary'}`} disabled={busy || going} onClick={() => go(action === 'add' ? '/api/node/billing/checkout' : '/api/node/billing/portal')}>
+            {going ? 'Opening Stripe…' : action === 'add' ? 'Add a card' : p?.state === 'past_due' ? 'Update your card' : 'Manage billing'}
+          </button>
+          <span className="text-muted" style={{ fontSize: 13 }}>{action === 'add' ? 'On Stripe’s secure page. You come straight back here.' : 'Change your card, see receipts or cancel, on Stripe’s secure page.'}</span>
+        </div>
+      )}
+      <div className="text-muted" style={{ fontSize: 12, maxWidth: 640 }}>Payments are handled by Stripe, through its Link service, so your statement reads LINK.COM* BIG DIPPER. Your card never touches your Little Dipper or Big Dipper.</div>
+    </div>
+  );
+}
+
 function HostingTab() {
   const { node, tech, refresh } = useAdmin();
   const { run, busy } = useAction();
@@ -226,6 +291,7 @@ function HostingTab() {
   ];
   return (
     <div style={{ display: 'grid', gap: 18 }}>
+      <YourPlan />
       <div className="card" style={{ padding: '22px 24px', gap: 10 }}>
         <div className="card-kicker">Hosting</div>
         {rows.map(([k, v]) => <div key={k} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '8px 0', borderBottom: '1px solid var(--color-divider)', fontSize: 14, flexWrap: 'wrap' }}><span className="text-muted">{k}</span><span>{v}</span></div>)}

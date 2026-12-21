@@ -46,7 +46,8 @@ async function bigDipper() {
   return bd.d;
 }
 
-async function call<R>(capability: string, data: Record<string, unknown>): Promise<R> {
+/** A signed call to one of Big Dipper's capabilities (backups, billing). */
+export async function callBigDipper<R>(capability: string, data: Record<string, unknown>): Promise<R> {
   const n = await getNode();
   const d = await bigDipper();
   const out = await sendSigned<object, { result?: R }>(config.bigDipperUrl, `/peer/services/${capability}`, {
@@ -67,7 +68,7 @@ export async function sendOffsite(b: BackupDoc): Promise<boolean> {
   try {
     const { bundle } = await backupBundle(b._id);
     const body = JSON.stringify(bundle);
-    const { url } = await call<{ url?: string }>('backup.upload', { backupId: b._id, at: b.at, size: Buffer.byteLength(body) });
+    const { url } = await callBigDipper<{ url?: string }>('backup.upload', { backupId: b._id, at: b.at, size: Buffer.byteLength(body) });
     if (!url) throw new Error('Big Dipper gave no upload link');
     const r = await fetch(url, { method: 'PUT', body, headers: { 'content-type': 'application/octet-stream' }, signal: AbortSignal.timeout(15 * 60_000) });
     if (!r.ok) throw new Error(`the storage answered ${r.status}`);
@@ -91,7 +92,7 @@ export async function setOffsite(enabled: boolean, deleteExisting: boolean, keyI
   const n = await getNode();
   if (!hostedByBigDipper()) throw Object.assign(new Error('Only for nodes Big Dipper hosts'), { code: 'not_hosted' });
   let deleted: number | null = null;
-  if (!enabled && deleteExisting) deleted = Number((await call<{ deleted?: number }>('backup.delete', {})).deleted ?? 0);
+  if (!enabled && deleteExisting) deleted = Number((await callBigDipper<{ deleted?: number }>('backup.delete', {})).deleted ?? 0);
   await setState({ enabled, ...(enabled ? {} : { failures: 0, lastError: null }) });
   const text = enabled
     ? `You turned on sealed copies at ${OFFSITE_PLACE}`

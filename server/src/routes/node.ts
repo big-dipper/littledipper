@@ -7,6 +7,7 @@ import { audit, ownerActor, systemActor } from '../audit.js';
 import { bad, COOKIE, cookieOpts, HttpError, issueKey, rateLimit, requireOwner, requireSession, requireSetup, startSession, deviceLabel, type ApiKeyDoc } from '../auth.js';
 import { canonicalUrl, checkClaimToken, descriptor, displayAddr, getNode, issueClaimLink, type NodeDoc } from '../node.js';
 import { offsiteStatus, sendOffsite, setOffsite } from '../offsite.js';
+import { billingPortalLink, checkoutLink, confirmCheckout, planSummary, refreshPlan } from '../billing.js';
 import { backupBundle, createBackup, deviceCopyStatus, listBackups, markDeviceCopy, recoveryKitStatus, restoreBackup, restoreOnFreshNode, RestoreError } from '../backups.js';
 import { publicName } from '../profile.js';
 import { DEMO } from '../demo.js';
@@ -114,6 +115,7 @@ async function nodeOut() {
     deviceBackup: DEMO ? { ...deviceCopyStatus(n), due: false } : deviceCopyStatus(n),
     recoveryKit: DEMO ? { ...recoveryKitStatus(n), due: false } : recoveryKitStatus(n),
     offsite: offsiteStatus(n),
+    billing: DEMO ? { available: false as const } : planSummary(n),
     reconnect: await toReconnect(n),
     endedForSafety: await endedForSafety(),
     publicViewsToday: n.publicViews?.day === new Date().toISOString().slice(0, 10) ? n.publicViews.count : 0,
@@ -306,6 +308,38 @@ export default async function nodeRoutes(app: FastifyInstance) {
   app.get('/api/node/backups', async (req) => {
     await requireOwner(req, 'owner:read');
     return { items: await listBackups(), schedule: 'Nightly at 03:00 · encrypted with your owner key · kept 30 days', destination: `${config.dataDir}/backups`, deviceBackup: deviceCopyStatus(await getNode()), offsite: offsiteStatus(await getNode()) };
+  });
+
+  // ── paying for hosting (nodes Big Dipper hosts) ─────────────────────────
+  const ownerSession = async (req: import('fastify').FastifyRequest) => {
+    const p = await requireSession(req);
+    if (!p.isSession) throw bad('session_required');
+    if (!planSummary(await getNode()).available) throw new HttpError(409, 'not_hosted', 'Billing is for Little Dippers that Big Dipper hosts.');
+    return p;
+  };
+  /** The plan, fresh from Big Dipper. */
+  app.get('/api/node/billing', async (req) => {
+    await ownerSession(req);
+    await refreshPlan().catch((e: { code?: string }) => { if (e.code !== 'billing_off') throw e; });
+    return planSummary(await getNode());
+  });
+  /** A link to Stripe's checkout page, to add a card. */
+  app.post('/api/node/billing/checkout', async (req) => {
+    await ownerSession(req);
+    return checkoutLink();
+  });
+  /** Back from checkout: Big Dipper says which subscription it made; then the plan is looked up again. */
+  app.post('/api/node/billing/confirm', async (req) => {
+    const p = await ownerSession(req);
+    const { session } = (req.body || {}) as { session?: string };
+    const plan = await confirmCheckout(String(session || ''));
+    if (plan.card) await audit({ actor: ownerActor(p.key._id), action: 'billing.card', resource: 'nodes', text: 'You added a card for hosting, on Stripe’s secure page', tone: 'owner' });
+    return planSummary(await getNode());
+  });
+  /** A link to Stripe's billing page: change the card, see invoices, cancel. */
+  app.post('/api/node/billing/portal', async (req) => {
+    await ownerSession(req);
+    return billingPortalLink();
   });
 
   /** The owner's switch for sealed copies at a second company. Turning it off can delete the copies already there. */

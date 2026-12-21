@@ -59,6 +59,13 @@ export function useNeedsYou(): { items: NeedsYouItem[] | null } {
     ...node.reconnect.map((x) => ({ key: `reconnect-${x.party}`, initials: '↻', title: `Reconnect ${x.name}`, sub: 'Your Little Dipper was restored, so it needs to sign in again. Your choices for it are kept.', actions: [{ label: 'How', go: () => nav(`/admin/relationships/${x.party}`) }] })),
     // The recovery kit first: without it, no backup can be restored anywhere else.
     ...(node.recoveryKit.due ? [{ key: 'recovery-kit', initials: 'K', title: 'Save your recovery kit', sub: node.recoveryKit.reason === 'key-changed' ? 'Your key changed since you saved one' : 'To move your Little Dipper to a new server. Not the same as your sign-in codes', actions: [{ label: 'Save', go: () => nav('/admin/settings/address?kit=1') }] }] : []),
+    // Hosting: the free trial ending without a card, or a payment that didn't go through. Never before the last week.
+    ...(node.billing.available && node.billing.nudge && node.billing.plan ? [{
+      key: 'billing', initials: '$',
+      title: node.billing.nudge === 'past_due' ? 'Your last hosting payment didn’t go through' : node.billing.nudge === 'needs_card' ? 'Your free month has ended' : `Your free month ends ${node.billing.daysLeft !== null && node.billing.daysLeft <= 1 ? 'tomorrow' : `in ${node.billing.daysLeft} days`}`,
+      sub: node.billing.nudge === 'past_due' ? 'Update your card to keep your Little Dipper running' : node.billing.nudge === 'needs_card' ? 'Add a card to keep your Little Dipper running. Nothing is lost while you decide' : `Add a card and nothing is charged until then`,
+      actions: [{ label: node.billing.nudge === 'past_due' ? 'Update' : 'Add card', go: () => nav('/admin/settings/hosting') }],
+    }] : []),
     // Sealed copies at a second company that haven't gone out for a few nights (one miss shows only on the Backups page).
     ...(node.offsite.available && node.offsite.homeAlert ? [{ key: 'offsite', initials: '⇪', title: `Backups haven’t reached ${node.offsite.place} for ${node.offsite.failures} nights`, sub: 'Your nightly backups are fine here. The sealed copy at a second company isn’t going out', actions: [{ label: 'Open', go: () => nav('/admin/settings/backups') }] }] : []),
     // A backup on this device: asked for weekly, or when the browser paused saving to the chosen folder.

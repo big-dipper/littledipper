@@ -3456,6 +3456,86 @@
         }
       }
     },
+    "/api/node/billing": {
+      "get": {
+        "tags": [
+          "Node"
+        ],
+        "operationId": "getApiNodeBilling",
+        "summary": "The hosting plan, fresh from Big Dipper",
+        "description": "The hosting plan, fresh from Big Dipper (nodes Big Dipper hosts): trial, card on file, next charge.\n\n**Who:** The owner, signed in (passkey session).",
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
+    "/api/node/billing/checkout": {
+      "post": {
+        "tags": [
+          "Node"
+        ],
+        "operationId": "postApiNodeBillingCheckout",
+        "summary": "A link to Stripe’s checkout page, to add a card",
+        "description": "A link to Stripe’s checkout page, to add a card. A card added during the trial is first charged when it ends.\n\n**Who:** The owner, signed in (passkey session).",
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
+    "/api/node/billing/confirm": {
+      "post": {
+        "tags": [
+          "Node"
+        ],
+        "operationId": "postApiNodeBillingConfirm",
+        "summary": "Back from checkout",
+        "description": "Back from checkout: { session } records the subscription it made, then returns the plan.\n\n**Who:** The owner, signed in (passkey session).",
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
+    "/api/node/billing/portal": {
+      "post": {
+        "tags": [
+          "Node"
+        ],
+        "operationId": "postApiNodeBillingPortal",
+        "summary": "A link to Stripe’s billing page",
+        "description": "A link to Stripe’s billing page: change the card, see receipts, cancel.\n\n**Who:** The owner, signed in (passkey session).",
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
     "/api/node/claim": {
       "post": {
         "tags": [

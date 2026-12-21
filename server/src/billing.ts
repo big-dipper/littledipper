@@ -1,0 +1,74 @@
+/**
+ * Paying for hosting, on nodes Big Dipper hosts (LD_HOSTED_BY=bigdipper). There's no Big Dipper account: this node
+ * is the account. It asks Big Dipper, over signed calls, for its plan, for a link to Stripe's checkout page (to add
+ * a card) and for a link to Stripe's billing page (change card, invoices, cancel). Card details only ever go to
+ * Stripe's own pages; no outside code runs in this app.
+ *
+ * The plan is cached on the node so Home can mention it without asking Big Dipper on every page load.
+ */
+import { ctx } from './ctx.js';
+import { canonicalUrl, getNode } from './node.js';
+import { callBigDipper, hostedByBigDipper } from './offsite.js';
+
+export type Plan = {
+  state: 'trial' | 'needs_card' | 'active' | 'past_due' | string;
+  trialEnd: string | null; card: boolean; subscriptionId: string | null;
+  nextCharge?: string | null; endsAt?: string | null; ended?: boolean; price?: string;
+};
+export type BillingState = { plan?: Plan | null; subscriptionId?: string | null; checkedAt?: string | null; off?: boolean };
+
+const STALE_MS = 12 * 3600_000;
+/** How close to the end of the trial Home starts mentioning it. */
+const REMIND_DAYS = 7;
+
+const returnUrl = async () => `${canonicalUrl(await getNode())}/admin/settings/hosting`;
+
+/** The plan, fresh from Big Dipper (and remembered). */
+export async function refreshPlan(): Promise<Plan> {
+  const n = await getNode();
+  let plan: Plan;
+  try {
+    plan = await callBigDipper<Plan>('billing.status', { subscriptionId: n.billing?.subscriptionId ?? undefined });
+  } catch (e) {
+    // Big Dipper hasn't switched billing on yet: nothing to show, and nothing to pay.
+    if ((e as { code?: string }).code === 'billing_off') await ctx.store.update('nodes', n._id, { billing: { ...(n.billing ?? {}), off: true, checkedAt: new Date().toISOString() } });
+    throw e;
+  }
+  await ctx.store.update('nodes', n._id, { billing: { ...(n.billing ?? {}), plan, off: false, subscriptionId: plan.subscriptionId ?? n.billing?.subscriptionId ?? null, checkedAt: new Date().toISOString() } });
+  return plan;
+}
+
+/** What the app shows, from the remembered plan. Refreshes in the background when it's old. */
+export function planSummary(n: { billing?: BillingState }) {
+  if (!hostedByBigDipper()) return { available: false as const };
+  const b = n.billing ?? {};
+  if (!b.checkedAt || Date.now() - Date.parse(b.checkedAt) > STALE_MS) void refreshPlan().catch(() => {});
+  if (b.off) return { available: false as const };
+  const p = b.plan ?? null;
+  const daysLeft = p?.trialEnd ? Math.ceil((Date.parse(p.trialEnd) - Date.now()) / 86400_000) : null;
+  const nudge = !p ? null
+    : p.state === 'past_due' ? 'past_due'
+    : p.state === 'needs_card' ? 'needs_card'
+    : p.state === 'trial' && !p.card && daysLeft !== null && daysLeft <= REMIND_DAYS ? 'trial_ending'
+    : null;
+  return { available: true as const, plan: p, daysLeft, nudge };
+}
+
+export async function checkoutLink() {
+  return callBigDipper<{ url: string }>('billing.checkout', { returnUrl: await returnUrl() });
+}
+
+/** Back from checkout: keep the subscription it made, then look again. */
+export async function confirmCheckout(sessionId: string) {
+  const { subscriptionId } = await callBigDipper<{ subscriptionId: string | null }>('billing.confirm', { sessionId });
+  if (subscriptionId) {
+    const n = await getNode();
+    await ctx.store.update('nodes', n._id, { billing: { ...(n.billing ?? {}), subscriptionId } });
+  }
+  return refreshPlan();
+}
+
+export async function billingPortalLink() {
+  const n = await getNode();
+  return callBigDipper<{ url: string }>('billing.portal', { subscriptionId: n.billing?.subscriptionId ?? undefined, returnUrl: await returnUrl() });
+}
