@@ -199,6 +199,7 @@
     "PUT /api/ai/settings",
     "PUT /api/auth/password",
     "PUT /api/big-dipper",
+    "PUT /api/node/backups/offsite",
     "PUT /api/parties/{}/share",
     "PUT /api/profile/basic",
     "PUT /api/profile/suggestions",

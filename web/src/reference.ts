@@ -16,6 +16,7 @@ export const ENDPOINTS: Endpoint[] = ([
   ['Node', 'POST', '/api/node/backups', 'session', 'Create an encrypted backup now.'],
   ['Node', 'GET', '/api/node/backups/{id}/download?via=download|folder', 'session', 'One backup as a single .ldbackup file for the owner’s device. via=folder when the app saved it to the folder the owner chose.'],
   ['Node', 'POST', '/api/node/backups/{id}/restore', 'session', 'Restore a backup (takes a safety backup first).'],
+  ['Node', 'PUT', '/api/node/backups/offsite', 'session', 'Turn sealed copies at a second company on or off (nodes Big Dipper hosts). { enabled, deleteExisting } — deleteExisting removes the copies already there.'],
   ['Node', 'POST', '/api/node/recovery-kit', 'session', 'Passphrase-encrypted export of the signing key and backup key.'],
   ['Node', 'GET', '/api/export', 'owner', 'Every document as JSON lines. Secret values decrypted; credentials excluded.', 'export'],
   ['Node', 'POST', '/api/node/transfer', 'session', 'Issue a 24-hour ownership transfer link.'],
