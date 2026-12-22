@@ -7,7 +7,7 @@ import { audit, ownerActor, systemActor } from '../audit.js';
 import { bad, COOKIE, cookieOpts, HttpError, issueKey, rateLimit, requireOwner, requireSession, requireSetup, startSession, deviceLabel, type ApiKeyDoc } from '../auth.js';
 import { canonicalUrl, checkClaimToken, descriptor, displayAddr, getNode, issueClaimLink, type NodeDoc } from '../node.js';
 import { offsiteStatus, sendOffsite, setOffsite } from '../offsite.js';
-import { billingPortalLink, checkoutLink, confirmCheckout, planSummary, refreshPlan } from '../billing.js';
+import { billingPortalLink, checkoutLink, confirmCheckout, dismissNotice, planSummary, refreshPlan } from '../billing.js';
 import { backupBundle, createBackup, deviceCopyStatus, listBackups, markDeviceCopy, recoveryKitStatus, restoreBackup, restoreOnFreshNode, RestoreError } from '../backups.js';
 import { publicName } from '../profile.js';
 import { DEMO } from '../demo.js';
@@ -335,6 +335,13 @@ export default async function nodeRoutes(app: FastifyInstance) {
     const plan = await confirmCheckout(String(session || ''));
     if (plan.card) await audit({ actor: ownerActor(p.key._id), action: 'billing.card', resource: 'nodes', text: 'You added a card for hosting, on Stripe’s secure page', tone: 'owner' });
     return planSummary(await getNode());
+  });
+  /** The owner has read Big Dipper's notice (a price or terms change, say): Home stops showing it. */
+  app.post('/api/node/billing/notice', async (req) => {
+    await ownerSession(req);
+    const { id } = (req.body || {}) as { id?: unknown };
+    if (typeof id !== 'string' || !id) throw bad('invalid_value', 'Say which notice');
+    return dismissNotice(id);
   });
   /** A link to Stripe's billing page: change the card, see invoices, cancel. */
   app.post('/api/node/billing/portal', async (req) => {

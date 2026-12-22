@@ -20,6 +20,7 @@ export const ENDPOINTS: Endpoint[] = ([
   ['Node', 'GET', '/api/node/billing', 'session', 'The hosting plan, fresh from Big Dipper (nodes Big Dipper hosts): trial, card on file, next charge.'],
   ['Node', 'POST', '/api/node/billing/checkout', 'session', 'A link to Stripe’s checkout page, to add a card. A card added during the trial is first charged when it ends.'],
   ['Node', 'POST', '/api/node/billing/confirm', 'session', 'Back from checkout: { session } records the subscription it made, then returns the plan.'],
+  ['Node', 'POST', '/api/node/billing/notice', 'session', 'The owner has read Big Dipper’s notice: { id }. Home stops showing it; a new notice shows again.'],
   ['Node', 'POST', '/api/node/billing/portal', 'session', 'A link to Stripe’s billing page: change the card, see receipts, cancel.'],
   ['Node', 'POST', '/api/node/recovery-kit', 'session', 'Passphrase-encrypted export of the signing key and backup key.'],
   ['Node', 'GET', '/api/export', 'owner', 'Every document as JSON lines. Secret values decrypted; credentials excluded.', 'export'],

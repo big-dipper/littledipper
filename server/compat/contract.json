@@ -172,6 +172,7 @@
     "POST /api/node/backups/{}/restore",
     "POST /api/node/billing/checkout",
     "POST /api/node/billing/confirm",
+    "POST /api/node/billing/notice",
     "POST /api/node/billing/portal",
     "POST /api/node/claim",
     "POST /api/node/claim/complete",

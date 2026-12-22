@@ -3516,6 +3516,26 @@
         }
       }
     },
+    "/api/node/billing/notice": {
+      "post": {
+        "tags": [
+          "Node"
+        ],
+        "operationId": "postApiNodeBillingNotice",
+        "summary": "The owner has read Big Dipper’s notice",
+        "description": "The owner has read Big Dipper’s notice: { id }. Home stops showing it; a new notice shows again.\n\n**Who:** The owner, signed in (passkey session).",
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
     "/api/node/billing/portal": {
       "post": {
         "tags": [

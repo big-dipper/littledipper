@@ -17,8 +17,12 @@ export type Plan = {
   nextCharge?: string | null; endsAt?: string | null; ended?: boolean; price?: string;
   /** When payment lapsed, when the grace period ends, and whether the node is paused now (see Big Dipper's billing). */
   lapsedAt?: string | null; pausedAt?: string | null; paused?: boolean;
+  /** News from Big Dipper for every hosted node, such as a price or terms change at least 30 days ahead. */
+  notice?: Notice | null;
 };
-export type BillingState = { plan?: Plan | null; subscriptionId?: string | null; checkedAt?: string | null; off?: boolean };
+export type Notice = { id: string; text: string; url: string | null };
+/** noticeSeen: the notice the owner dismissed, so Home stops showing it. */
+export type BillingState = { plan?: Plan | null; subscriptionId?: string | null; checkedAt?: string | null; off?: boolean; noticeSeen?: string | null };
 
 const STALE_MS = 12 * 3600_000;
 
@@ -66,7 +70,15 @@ export function planSummary(n: { billing?: BillingState }) {
     : p.state === 'needs_card' ? 'needs_card'
     : p.state === 'trial' && !p.card && daysLeft !== null && daysLeft <= REMIND_DAYS ? 'trial_ending'
     : null;
-  return { available: true as const, plan: p, daysLeft, nudge, payOrigin: config.payOrigin || null };
+  const notice = p?.notice && p.notice.id !== b.noticeSeen ? p.notice : null;
+  return { available: true as const, plan: p, daysLeft, nudge, notice, payOrigin: config.payOrigin || null };
+}
+
+/** The owner read Big Dipper's notice: stop showing it (a new notice shows again). */
+export async function dismissNotice(id: string) {
+  const n = await getNode();
+  await ctx.store.update('nodes', n._id, { billing: { ...(n.billing ?? {}), noticeSeen: id.slice(0, 64) } });
+  return planSummary(await getNode());
 }
 
 /** Stripe's checkout: in the pay window (embedded) or on Stripe's own page. */

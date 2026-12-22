@@ -67,6 +67,14 @@ export function useNeedsYou(): { items: NeedsYouItem[] | null } {
         : `${node.billing.nudge === 'past_due' ? 'Update your card' : 'Add a card'} to keep your Little Dipper running${node.billing.plan.pausedAt ? `. It pauses on ${longDate(node.billing.plan.pausedAt)}; nothing is lost` : ''}`,
       actions: [{ label: node.billing.nudge === 'past_due' ? 'Update' : 'Add card', go: () => nav('/admin/settings/hosting') }],
     }] : []),
+    // News from Big Dipper for everyone it hosts, like a price or terms change at least 30 days ahead. Until dismissed.
+    ...(node.billing.available && node.billing.notice ? [((x) => ({
+      key: `notice-${x.id}`, initials: 'i', title: 'News about your hosting', sub: x.text,
+      actions: [
+        ...(x.url ? [{ label: 'Read', go: () => { window.open(x.url!, '_blank', 'noopener'); } }] : []),
+        { label: 'Got it', quiet: true, go: () => run(() => post('/api/node/billing/notice', { id: x.id }), 'Dismissed').then(refresh) },
+      ],
+    }))(node.billing.notice)] : []),
     // Sealed copies at a second company that haven't gone out for a few nights (one miss shows only on the Backups page).
     ...(node.offsite.available && node.offsite.homeAlert ? [{ key: 'offsite', initials: '⇪', title: `Backups haven’t reached ${node.offsite.place} for ${node.offsite.failures} nights`, sub: 'Your nightly backups are fine here. The sealed copy at a second company isn’t going out', actions: [{ label: 'Open', go: () => nav('/admin/settings/backups') }] }] : []),
     // A backup on this device: asked for weekly, or when the browser paused saving to the chosen folder.
