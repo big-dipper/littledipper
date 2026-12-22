@@ -3,6 +3,7 @@ import path from 'node:path';
 import Fastify, { type FastifyError } from 'fastify';
 import cookie from '@fastify/cookie';
 import { config } from './config.js';
+import { isPaused } from './billing.js';
 import { HttpError } from './auth.js';
 import { canonicalUrl, getNode } from './node.js';
 import nodeRoutes from './routes/node.js';
@@ -41,6 +42,8 @@ function staticFile(root: string, urlPath: string): string | null {
 }
 
 const API_PREFIXES = ['/api/', '/peer/', '/public/', '/.well-known/'];
+/** What the owner can still do while paused: sign in and out, pay, back up, save a recovery kit, export. */
+const PAUSED_OWNER_ALLOW = [/^(POST|DELETE) \/api\/auth\//, /^(POST|PUT) \/api\/node\/billing/, /^POST \/api\/node\/backups$/, /^POST \/api\/node\/recovery-kit$/, /^POST \/api\/export/];
 const REDIRECT_DAYS = 90;
 
 /** onRoute sees every route as it's registered (the compatibility check lists them; see scripts/compat.ts). */
@@ -58,6 +61,20 @@ export async function buildApp(opts: { onRoute?: (method: string, url: string) =
   await app.register(cookie);
   // The hosted demo only: switch off what would spoil it for the next visitor (see demo.ts).
   demoGuard(app);
+
+  // Paused (the hosting payment lapsed past its grace period): only the owner gets in, to pay, save their recovery kit
+  // or take their data with them. Connections, assistants, apps and the public page are told it's away.
+  app.addHook('onRequest', async (req, reply) => {
+    if (!isPaused()) return;
+    const p = req.url.split('?')[0];
+    if (p.startsWith('/.well-known/') || !API_PREFIXES.some((x) => p.startsWith(x))) return; // the app's pages: the pause screen
+    const away = { code: 'paused', message: 'This Little Dipper is paused for now. Its owner can wake it.' };
+    // Other nodes, the public page, and anything signed in with a key (assistants, apps) wait outside.
+    if (p.startsWith('/peer/') || p.startsWith('/public/') || req.headers.authorization) return reply.code(423).send(away);
+    // The owner's browser: reading is fine (their data is theirs); changing things waits, except what helps them.
+    if (req.method === 'GET' || req.method === 'HEAD' || PAUSED_OWNER_ALLOW.some((rx) => rx.test(`${req.method} ${p}`))) return;
+    return reply.code(423).send({ code: 'paused', message: 'Your Little Dipper is paused. Add a card to pick up where you left off.' });
+  });
 
   // Old custom domains keep answering with redirects to the canonical address for 90 days.
   app.addHook('onRequest', async (req, reply) => {

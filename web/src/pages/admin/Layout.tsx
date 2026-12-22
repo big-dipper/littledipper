@@ -5,6 +5,7 @@ import { addr, ApiError, BIG_DIPPER, copy, get, initials, patch, post, type Node
 import { Loading, useToast } from '../../ui';
 import { Icon, type IconName } from '../../icons';
 import { autoSave } from '../../deviceBackup';
+import Paused from './Paused';
 import ActionBar, { type Notice } from './ActionBar';
 
 type Admin = {
@@ -165,7 +166,7 @@ export default function AdminLayout() {
         </aside>
         <main className="main">
           {node?.demo && <DemoNotice />}
-          <Outlet />
+          {node?.billing.available && node.billing.plan?.paused ? <Paused /> : <Outlet />}
         </main>
         <ActionBar notices={notices} onGo={(href) => nav(href)} onDismiss={async (id) => { await post(`/api/notifications/${encodeURIComponent(id)}/dismiss`); setN((v) => v + 1); }} />
       </div>

@@ -50,6 +50,7 @@ export type WireMessage = {
 const TEXT_MAX = 10_000;
 const BODY_JSON_MAX = 20_000;
 const GIVE_UP_MS = 3 * 86400_000;
+const PAUSED_GIVE_UP_MS = 120 * 86400_000;
 /** First retry delay and outbox tick. The smoke test shortens it. */
 const RETRY_BASE_MS = Number(process.env.LD_RETRY_BASE_MS) || 30_000;
 /** Refusals that retrying won't fix. Everything else (offline, 5xx) is retried. */
@@ -132,7 +133,8 @@ export async function deliver(id: string) {
     } catch (e) {
       const code = e instanceof HttpError ? e.code : 'peer_unreachable';
       const attempts = m.attempts + 1;
-      const expired = Date.now() - new Date(m.queuedAt || m.createdAt).getTime() > GIVE_UP_MS;
+      // A paused Little Dipper (its hosting payment lapsed) is coming back: keep its messages waiting far longer.
+      const expired = Date.now() - new Date(m.queuedAt || m.createdAt).getTime() > (code === 'paused' ? PAUSED_GIVE_UP_MS : GIVE_UP_MS);
       if (PERMANENT.has(code) || expired) {
         await ctx.store.update('messages', id, { status: 'failed', attempts, nextAttemptAt: null, lastError: code });
       } else {

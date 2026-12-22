@@ -15,10 +15,22 @@ export type Plan = {
   state: 'trial' | 'needs_card' | 'active' | 'past_due' | string;
   trialEnd: string | null; card: boolean; subscriptionId: string | null;
   nextCharge?: string | null; endsAt?: string | null; ended?: boolean; price?: string;
+  /** When payment lapsed, when the grace period ends, and whether the node is paused now (see Big Dipper's billing). */
+  lapsedAt?: string | null; pausedAt?: string | null; paused?: boolean;
 };
 export type BillingState = { plan?: Plan | null; subscriptionId?: string | null; checkedAt?: string | null; off?: boolean };
 
 const STALE_MS = 12 * 3600_000;
+
+/** Paused: payment lapsed past its grace period. Kept in memory for the request gate (see app.ts). */
+let paused = false;
+export const isPaused = () => paused;
+/** At boot: the last plan we heard, then a fresh look (a paused node only runs when someone visits). */
+export async function loadPauseState(log: (m: string) => void) {
+  if (!hostedByBigDipper()) return;
+  paused = !!(await getNode()).billing?.plan?.paused;
+  await refreshPlan().then((p) => { if (p.paused) log('Paused: the hosting payment lapsed. Only the owner can reach this Little Dipper.'); }).catch(() => {});
+}
 /** How close to the end of the trial Home starts mentioning it. */
 const REMIND_DAYS = 7;
 
@@ -35,6 +47,7 @@ export async function refreshPlan(): Promise<Plan> {
     if ((e as { code?: string }).code === 'billing_off') await ctx.store.update('nodes', n._id, { billing: { ...(n.billing ?? {}), off: true, checkedAt: new Date().toISOString() } });
     throw e;
   }
+  paused = !!plan.paused;
   await ctx.store.update('nodes', n._id, { billing: { ...(n.billing ?? {}), plan, off: false, subscriptionId: plan.subscriptionId ?? n.billing?.subscriptionId ?? null, checkedAt: new Date().toISOString() } });
   return plan;
 }
@@ -48,6 +61,7 @@ export function planSummary(n: { billing?: BillingState }) {
   const p = b.plan ?? null;
   const daysLeft = p?.trialEnd ? Math.ceil((Date.parse(p.trialEnd) - Date.now()) / 86400_000) : null;
   const nudge = !p ? null
+    : p.paused ? 'paused'
     : p.state === 'past_due' ? 'past_due'
     : p.state === 'needs_card' ? 'needs_card'
     : p.state === 'trial' && !p.card && daysLeft !== null && daysLeft <= REMIND_DAYS ? 'trial_ending'

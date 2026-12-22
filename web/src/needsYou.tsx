@@ -3,7 +3,7 @@
  * action bar, so dealing with something in one place clears it in both (they reload together through `version`).
  */
 import { useNavigate } from 'react-router-dom';
-import { get, initials, post, whenLabel, type AuditEvent } from './api';
+import { get, initials, longDate, post, whenLabel, type AuditEvent } from './api';
 import { useAction, useAsync } from './ui';
 import { fetchCatalog, fmtDate } from './life';
 import { useAdmin } from './pages/admin/Layout';
@@ -60,10 +60,11 @@ export function useNeedsYou(): { items: NeedsYouItem[] | null } {
     // The recovery kit first: without it, no backup can be restored anywhere else.
     ...(node.recoveryKit.due ? [{ key: 'recovery-kit', initials: 'K', title: 'Save your recovery kit', sub: node.recoveryKit.reason === 'key-changed' ? 'Your key changed since you saved one' : 'To move your Little Dipper to a new server. Not the same as your sign-in codes', actions: [{ label: 'Save', go: () => nav('/admin/settings/address?kit=1') }] }] : []),
     // Hosting: the free trial ending without a card, or a payment that didn't go through. Never before the last week.
-    ...(node.billing.available && node.billing.nudge && node.billing.plan ? [{
+    ...(node.billing.available && node.billing.nudge && node.billing.nudge !== 'paused' && node.billing.plan ? [{
       key: 'billing', initials: '$',
       title: node.billing.nudge === 'past_due' ? 'Your last hosting payment didn’t go through' : node.billing.nudge === 'needs_card' ? 'Your free month has ended' : `Your free month ends ${node.billing.daysLeft !== null && node.billing.daysLeft <= 1 ? 'tomorrow' : `in ${node.billing.daysLeft} days`}`,
-      sub: node.billing.nudge === 'past_due' ? 'Update your card to keep your Little Dipper running' : node.billing.nudge === 'needs_card' ? 'Add a card to keep your Little Dipper running. Nothing is lost while you decide' : `Add a card and nothing is charged until then`,
+      sub: node.billing.nudge === 'trial_ending' ? 'Add a card and nothing is charged until then'
+        : `${node.billing.nudge === 'past_due' ? 'Update your card' : 'Add a card'} to keep your Little Dipper running${node.billing.plan.pausedAt ? `. It pauses on ${longDate(node.billing.plan.pausedAt)}; nothing is lost` : ''}`,
       actions: [{ label: node.billing.nudge === 'past_due' ? 'Update' : 'Add card', go: () => nav('/admin/settings/hosting') }],
     }] : []),
     // Sealed copies at a second company that haven't gone out for a few nights (one miss shows only on the Backups page).

@@ -226,7 +226,7 @@ const day = (iso: string) => { const d = new Date(iso); return d.toLocaleDateStr
  * walls it off from everything in this app (and this app's security policy allows no other outside page). When it
  * says "complete", we don't take its word: the node asks Big Dipper what actually happened.
  */
-function PayWindow({ onDone, onClose, onFallback }: { onDone: (session: string) => void; onClose: () => void; onFallback: () => void }) {
+export function PayWindow({ onDone, onClose, onFallback }: { onDone: (session: string) => void; onClose: () => void; onFallback: () => void }) {
   const [src, setSrc] = useState<string | null>(null);
   const [origin, setOrigin] = useState<string | null>(null);
   const [trouble, setTrouble] = useState<string | null>(null);

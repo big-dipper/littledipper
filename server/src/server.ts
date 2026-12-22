@@ -6,6 +6,7 @@ import { bootNode } from './node.js';
 import { runMigrations } from './migrate.js';
 import { buildApp } from './app.js';
 import { scheduleBackups } from './backups.js';
+import { loadPauseState } from './billing.js';
 import { announceAddress } from './routes/node.js';
 import { startOutbox } from './messages.js';
 import { startFileSweeper } from './files.js';
@@ -18,6 +19,7 @@ async function main() {
   const { moved } = await bootNode(say);
   await runMigrations(say);
 
+  await loadPauseState(say);
   const app = await buildApp();
   await app.listen({ port: config.port, host: config.host });
   say(`Answering at ${config.hostUrl}`);
