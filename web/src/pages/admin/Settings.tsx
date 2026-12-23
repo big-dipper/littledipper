@@ -4,6 +4,7 @@ import { startRegistration } from '@simplewebauthn/browser';
 import { addr, bytes, copy, del, get, longDate, patch, post, put, saveFile, whenLabel } from '../../api';
 import { Confirm, Dialog, Loading, Pills, QR, Toggle, useAction, useAsync, useToast, type ConfirmCfg, count } from '../../ui';
 import { useAdmin } from './Layout';
+import { ForwardFrom } from './ForwardFrom';
 import BigDipperSetup from './BigDipperSetup';
 import Apps from './Apps';
 import { AppearanceControls } from './Appearance';
@@ -379,8 +380,9 @@ function EmailIn() {
         Forward bills, receipts and confirmations here and they’re filed in Documents, ready to search.{' '}
         {e.from.length
           ? <>Only email from you gets in: {e.from.join(', ')}.</>
-          : <>First add the email address you’ll forward from, in <Link to="/admin/life/contact_methods">My data → Contact methods</Link>. Only email from you gets in.</>}
+          : <>Only email from you gets in, so first add the address you’ll forward from:</>}
       </div>
+      {!e.from.length && <ForwardFrom />}
       <details style={{ fontSize: 14, maxWidth: 640 }}>
         <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Have Gmail send them automatically</summary>
         <ol style={{ margin: '10px 0 0', paddingLeft: 20, display: 'grid', gap: 6 }}>

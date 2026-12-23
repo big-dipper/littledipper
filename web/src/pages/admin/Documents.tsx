@@ -5,6 +5,7 @@ import { Confirm, ErrorNote, Loading, Pills, useAction, useAsync, useToast, type
 import { fetchCatalog, fmtDate, groupOf, GROUPS, PartialDate, RecordEditor, Select, show, useContactsLite, type ContactLite, type Domain, type Rec } from '../../life';
 import { kindLabel, Lightbox, Thumb, useDocKinds } from '../../docs';
 import { useAdmin } from './Layout';
+import { ForwardFrom } from './ForwardFrom';
 
 type View = 'grid' | 'list';
 const VIEW_KEY = 'ld.documents.view';
@@ -79,7 +80,8 @@ export default function Documents() {
         <div>
           <h1>Documents</h1>
           <p className="text-muted" style={{ margin: 0, maxWidth: 620 }}>Scans, photos and PDFs: IDs, insurance cards, leases, statements. New ones wait in the inbox until they’re filed, by you or your assistant.</p>
-          {node.email?.available && <p className="text-muted" style={{ margin: '6px 0 0', fontSize: 14 }}>Or forward them by email to <button className="link" style={{ font: 'inherit', padding: 0, border: 0, background: 'none', cursor: 'pointer', textDecoration: 'underline' }} title="Copy the address" onClick={async () => { await copy(node.email.available ? node.email.address : ''); toast('Address copied'); }}>{node.email.address}</button>.</p>}
+          {node.email?.available && <p className="text-muted" style={{ margin: '6px 0 0', fontSize: 14 }}>Or forward them by email to <button className="link" style={{ font: 'inherit', padding: 0, border: 0, background: 'none', cursor: 'pointer', textDecoration: 'underline' }} title="Copy the address" onClick={async () => { await copy(node.email.available ? node.email.address : ''); toast('Address copied'); }}>{node.email.address}</button>.{!node.email.from.length && ' First add the address you’ll forward from:'}</p>}
+          {node.email?.available && !node.email.from.length && <ForwardFrom compact />}
         </div>
         <label className="btn btn-primary" style={{ cursor: 'pointer' }}>
           {uploading ? `Uploading ${uploading}…` : 'Upload'}

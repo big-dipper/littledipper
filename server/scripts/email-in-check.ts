@@ -43,8 +43,10 @@ await expect('owner forwards by hand', await sign(mail('jane@mail.test', 'Fwd: Y
 // Someone puts the owner's address in From without being able to sign for it.
 await expect('forged From, no signature', mail('jane@mail.test', 'Fwd: Your bill'), 'jane@mail.test', 'not_from_owner');
 await expect('forged From, signed by another domain', await sign(mail('jane@mail.test', 'Fwd: bill'), 'evil.test'), 'x@evil.test', 'not_from_owner');
+// A real address that isn't on the list (the owner's other account, usually): told how to fix it.
+await expect('signed, but not on the list', await sign(mail('jane@other.test', 'Fwd: bill'), 'other.test'), 'jane@other.test', 'not_listed');
 // A stranger, properly signed.
-await expect('stranger', await sign(mail('someone@evil.test', 'Hello'), 'evil.test'), 'someone@evil.test', 'not_from_owner');
+await expect('stranger', await sign(mail('someone@evil.test', 'Hello'), 'evil.test'), 'someone@evil.test', 'not_listed');
 
 // 2. Gmail forwards automatically: the bill keeps its sender (utility.test); Google adds who it forwarded for and seals.
 const google = keyFor('google.com');
@@ -55,10 +57,10 @@ const gmailForward = async (forFor: string) => {
   return headers + withFwd;
 };
 await expect('Gmail filter, the owner’s account', await gmailForward('jane@gmail.test'), 'jane+caf_=jane=mylittledipper.org@gmail.test', 'auto_forwarded');
-await expect('Gmail filter, someone else’s account', await gmailForward('mallory@gmail.test'), 'mallory+caf_=jane=mylittledipper.org@gmail.test', 'not_from_owner');
+await expect('Gmail filter, someone else’s account', await gmailForward('mallory@gmail.test'), 'mallory+caf_=jane=mylittledipper.org@gmail.test', 'not_listed');
 // A stranger fakes Gmail's forwarding marks without Google's seal.
 const fake = `X-Forwarded-For: jane@gmail.test jane@mylittledipper.org\r\n${await sign(mail('billing@utility.test', 'Bill'), 'utility.test')}`;
-await expect('fake Gmail marks, no seal', fake, 'jane+caf_=jane=mylittledipper.org@gmail.test', 'not_from_owner');
+await expect('fake Gmail marks, no seal (turned away; names the bill’s own sender)', fake, 'jane+caf_=jane=mylittledipper.org@gmail.test', 'not_listed');
 
 // 3. Gmail's confirmation email.
 await expect('Gmail confirmation', await sign(mail('forwarding-noreply@google.com', 'Gmail Forwarding Confirmation'), 'google.com'), 'forwarding-noreply@google.com', 'gmail_confirm');

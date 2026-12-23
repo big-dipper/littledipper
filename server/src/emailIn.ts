@@ -76,7 +76,7 @@ function newestArc(raw: string) {
   return best;
 }
 
-export type Verdict = { ok: true; how: 'forwarded' | 'auto_forwarded' | 'gmail_confirm'; by: string } | { ok: false; reason: string };
+export type Verdict = { ok: true; how: 'forwarded' | 'auto_forwarded' | 'gmail_confirm'; by: string } | { ok: false; reason: string; unlisted?: string };
 
 /** Is this email from the owner? Only the message's own signatures count (see the top of this file). */
 export async function checkSender(raw: Buffer, envelopeFrom: string, owners: string[], fromHeader: string, resolver?: (name: string, rr: string) => Promise<unknown>): Promise<Verdict> {
@@ -98,8 +98,12 @@ export async function checkSender(raw: Buffer, envelopeFrom: string, owners: str
     const caf = lower(envelopeFrom).match(/^([^+@]+)\+caf_=[^@]*@(.+)$/);
     const forwarder = xff || (caf ? `${caf[1]}@${caf[2]}` : '');
     if (forwarder && owners.includes(forwarder)) return { ok: true, how: 'auto_forwarded', by: forwarder };
+    // Provably forwarded by this Gmail account, just not one on the list: almost always the owner, so say how to fix it.
+    if (forwarder) return { ok: false, reason: 'not_listed', unlisted: forwarder };
   }
-  return { ok: false, reason: owners.length ? 'not_from_owner' : 'no_owner_email' };
+  // Provably from this address (signed by its own domain), just not one on the list.
+  if (from && signedBy(fromDomain)) return { ok: false, reason: 'not_listed', unlisted: from };
+  return { ok: false, reason: 'not_from_owner' };
 }
 
 /** HTML email as plain text, near enough to read and search. */
@@ -127,7 +131,11 @@ export async function receiveEmail(d: Delivery): Promise<Outcome> {
 
   const mail = await PostalMime.parse(d.raw);
   const verdict = await checkSender(d.raw, d.mailFrom, await ownerEmails(), mail.from?.address ?? '');
-  if (!verdict.ok) return no(verdict.reason, 'This Little Dipper only takes email its owner forwards.');
+  if (!verdict.ok) {
+    return verdict.unlisted
+      ? no('not_listed', `${verdict.unlisted} isn’t on this Little Dipper’s list. If it’s yours, add it in Settings → Hosting → Email in, then forward again.`)
+      : no('not_from_owner', 'This Little Dipper only takes email its owner forwards.');
+  }
 
   const at = new Date().toISOString();
   const text = (mail.text?.trim() || (mail.html ? htmlText(mail.html) : '')).slice(0, 150_000);
