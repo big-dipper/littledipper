@@ -94,7 +94,7 @@ export async function checkSender(raw: Buffer, envelopeFrom: string, owners: str
   if (auth.arc && auth.arc.status?.result === 'pass' && arc && sameOrg(arc.d, 'google.com')) {
     const text = raw.toString('latin1');
     const xff = arc.h.includes('x-forwarded-for') ? lower(text.match(/^X-Forwarded-For:\s*([^\s,]+)/im)?.[1]) : '';
-    // Gmail's envelope sender names the forwarding account: bryan+caf_=jane=mylittledipper.org@gmail.com
+    // Gmail's envelope sender names the forwarding account: jane+caf_=jane=mylittledipper.org@gmail.com
     const caf = lower(envelopeFrom).match(/^([^+@]+)\+caf_=[^@]*@(.+)$/);
     const forwarder = xff || (caf ? `${caf[1]}@${caf[2]}` : '');
     if (forwarder && owners.includes(forwarder)) return { ok: true, how: 'auto_forwarded', by: forwarder };
