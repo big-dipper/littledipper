@@ -7,6 +7,7 @@ import { audit, ownerActor, systemActor } from '../audit.js';
 import { bad, COOKIE, cookieOpts, HttpError, issueKey, rateLimit, requireOwner, requireSession, requireSetup, startSession, deviceLabel, type ApiKeyDoc } from '../auth.js';
 import { canonicalUrl, checkClaimToken, descriptor, displayAddr, getNode, issueClaimLink, type NodeDoc } from '../node.js';
 import { offsiteStatus, sendOffsite, setOffsite } from '../offsite.js';
+import { emailStatus } from '../emailIn.js';
 import { billingPortalLink, checkoutLink, confirmCheckout, dismissNotice, planSummary, refreshPlan } from '../billing.js';
 import { backupBundle, createBackup, deviceCopyStatus, listBackups, markDeviceCopy, recoveryKitStatus, restoreBackup, restoreOnFreshNode, RestoreError } from '../backups.js';
 import { publicName } from '../profile.js';
@@ -115,6 +116,7 @@ async function nodeOut() {
     deviceBackup: DEMO ? { ...deviceCopyStatus(n), due: false } : deviceCopyStatus(n),
     recoveryKit: DEMO ? { ...recoveryKitStatus(n), due: false } : recoveryKitStatus(n),
     offsite: offsiteStatus(n),
+    email: DEMO ? { available: false as const } : await emailStatus(n),
     billing: DEMO ? { available: false as const } : planSummary(n),
     reconnect: await toReconnect(n),
     endedForSafety: await endedForSafety(),

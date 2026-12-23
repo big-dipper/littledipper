@@ -67,6 +67,15 @@ export function useNeedsYou(): { items: NeedsYouItem[] | null } {
         : `${node.billing.nudge === 'past_due' ? 'Update your card' : 'Add a card'} to keep your Little Dipper running${node.billing.plan.pausedAt ? `. It pauses on ${longDate(node.billing.plan.pausedAt)}; nothing is lost` : ''}`,
       actions: [{ label: node.billing.nudge === 'past_due' ? 'Update' : 'Add card', go: () => nav('/admin/settings/hosting') }],
     }] : []),
+    // Gmail asked to confirm forwarding to this node's address: one click, then it's done.
+    ...(node.email?.available && node.email.confirm ? [((c) => ({
+      key: 'gmail-confirm', initials: '@', title: 'Confirm Gmail forwarding',
+      sub: `Gmail is checking you asked to forward email to your Little Dipper${c.code ? `. Code: ${c.code}` : ''}`,
+      actions: [
+        ...(c.url ? [{ label: 'Confirm', go: () => { window.open(c.url!, '_blank', 'noopener'); void post('/api/node/email/confirm-done', {}).then(refresh); } }] : []),
+        { label: c.url ? 'Done' : 'Got it', quiet: true, go: () => run(() => post('/api/node/email/confirm-done', {}), 'Done').then(refresh) },
+      ],
+    }))(node.email.confirm)] : []),
     // News from Big Dipper for everyone it hosts, like a price or terms change at least 30 days ahead. Until dismissed.
     ...(node.billing.available && node.billing.notice ? [((x) => ({
       key: `notice-${x.id}`, initials: 'i', title: 'News about your hosting', sub: x.text,

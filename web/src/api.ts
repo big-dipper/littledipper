@@ -97,12 +97,15 @@ export type NodeInfo = {
   offsite: Offsite;
   /** The hosting plan: only on nodes Big Dipper hosts. */
   billing: Billing;
+  /** Email in: the node's own address, on nodes Big Dipper hosts at a short address. */
+  email: EmailIn;
   /** Assistants to reconnect after a restore, and connections ended for safety this week: both wait in Needs you. */
   reconnect: { party: string; name: string }[];
   endedForSafety: { party: string; name: string; at: string }[];
 };
 export type Offsite = { available: false } | { available: true; enabled: boolean; place: string; lastAt: string | null; failures: number; healthy: boolean; homeAlert: boolean };
 export type Plan = { state: string; trialEnd: string | null; card: boolean; subscriptionId: string | null; nextCharge?: string | null; endsAt?: string | null; ended?: boolean; price?: string; lapsedAt?: string | null; pausedAt?: string | null; paused?: boolean; notice?: Notice | null };
+export type EmailIn = { available: false } | { available: true; address: string; from: string[]; lastAt: string | null; count: number; confirm: { url: string | null; code: string | null; at: string } | null };
 export type Notice = { id: string; text: string; url: string | null };
 export type Billing = { available: false } | { available: true; plan: Plan | null; daysLeft: number | null; nudge: 'trial_ending' | 'needs_card' | 'past_due' | 'paused' | null; notice?: Notice | null; payOrigin?: string | null };
 export type MessageStatus = 'queued' | 'sent' | 'delivered' | 'failed' | 'received' | 'read';

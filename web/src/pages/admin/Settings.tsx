@@ -341,6 +341,7 @@ function HostingTab() {
   return (
     <div style={{ display: 'grid', gap: 18 }}>
       <YourPlan />
+      <EmailIn />
       <div className="card" style={{ padding: '22px 24px', gap: 10 }}>
         <div className="card-kicker">Hosting</div>
         {rows.map(([k, v]) => <div key={k} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '8px 0', borderBottom: '1px solid var(--color-divider)', fontSize: 14, flexWrap: 'wrap' }}><span className="text-muted">{k}</span><span>{v}</span></div>)}
@@ -361,6 +362,38 @@ type Backup = { _id: string; at: string; size: number; documents: number; reason
  * Sealed copies at a second company (nodes Big Dipper hosts only). On by default; the owner can turn it off and,
  * if they like, delete what's there. Calm facts, no warnings: what goes, where, who can open it, what we can see.
  */
+/** Email in: the node's own address. Only email from the owner gets in, checked from the message's signatures. */
+function EmailIn() {
+  const { node } = useAdmin();
+  const toast = useToast();
+  const e = node.email;
+  if (!e?.available) return null;
+  return (
+    <div className="card" style={{ padding: '24px 26px', gap: 12 }}>
+      <div className="card-kicker">Email in</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <span className="card-title" style={{ fontSize: 20, wordBreak: 'break-all' }}>{e.address}</span>
+        <button className="btn btn-secondary" style={{ fontSize: 13 }} onClick={async () => { await copy(e.address); toast('Address copied'); }}>Copy</button>
+      </div>
+      <div style={{ fontSize: 14, maxWidth: 640 }}>
+        Forward bills, receipts and confirmations here and they’re filed in Documents, ready to search.{' '}
+        {e.from.length
+          ? <>Only email from you gets in: {e.from.join(', ')}.</>
+          : <>First add the email address you’ll forward from, in <Link to="/admin/life/contact_methods">My data → Contact methods</Link>. Only email from you gets in.</>}
+      </div>
+      <details style={{ fontSize: 14, maxWidth: 640 }}>
+        <summary style={{ cursor: 'pointer', fontWeight: 600 }}>Have Gmail send them automatically</summary>
+        <ol style={{ margin: '10px 0 0', paddingLeft: 20, display: 'grid', gap: 6 }}>
+          <li>In Gmail, open Settings → <b>Forwarding and POP/IMAP</b> → <b>Add a forwarding address</b>, and enter {e.address}.</li>
+          <li>Gmail sends a confirmation here. It shows up on your Home: press <b>Confirm</b>.</li>
+          <li>Make a filter for what you want here (for example, mail from your electricity company), and choose <b>Forward it to</b> {e.address}.</li>
+        </ol>
+      </details>
+      <div className="text-muted" style={{ fontSize: 13 }}>{e.lastAt ? `Last email filed ${whenLabel(e.lastAt)} · ${count(e.count, 'email')} so far.` : 'Nothing emailed in yet.'} Emails pass through Cloudflare on their way here and aren’t kept anywhere else.</div>
+    </div>
+  );
+}
+
 function SecondCompany() {
   const { node, refresh } = useAdmin();
   const { run, busy } = useAction();

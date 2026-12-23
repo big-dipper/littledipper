@@ -28,6 +28,8 @@ export type NodeDoc = Doc & {
   offsite?: import('./offsite.js').OffsiteState;
   /** The hosting plan, on nodes Big Dipper hosts (see billing.ts). */
   billing?: import('./billing.js').BillingState;
+  /** Email in, on nodes Big Dipper hosts at a short address (see emailIn.ts). */
+  emailIn?: import('./emailIn.js').EmailInState;
   /** When the owner last saved a recovery kit. Without one, no backup can be restored anywhere else. */
   recoveryKitSavedAt?: string | null;
   blockedNodeIds?: string[];

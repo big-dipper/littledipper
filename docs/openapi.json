@@ -3636,6 +3636,46 @@
         }
       }
     },
+    "/api/node/email": {
+      "get": {
+        "tags": [
+          "Node"
+        ],
+        "operationId": "getApiNodeEmail",
+        "summary": "Email in",
+        "description": "Email in: this node’s address, the owner’s addresses that may send to it, and Gmail’s forwarding confirmation if one is waiting.\n\n**Who:** The owner, signed in (passkey session).",
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
+    "/api/node/email/confirm-done": {
+      "post": {
+        "tags": [
+          "Node"
+        ],
+        "operationId": "postApiNodeEmailConfirmDone",
+        "summary": "The owner confirmed Gmail forwarding",
+        "description": "The owner confirmed Gmail forwarding: Home stops showing it.\n\n**Who:** The owner, signed in (passkey session).",
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
     "/api/node/recovery-kit": {
       "post": {
         "tags": [
@@ -4858,6 +4898,26 @@
             }
           }
         ],
+        "security": [
+          {
+            "peerSignature": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
+    "/peer/email": {
+      "post": {
+        "tags": [
+          "Peer"
+        ],
+        "operationId": "postPeerEmail",
+        "summary": "Big Dipper only, signed",
+        "description": "Big Dipper only, signed: one email for this node’s address (hosted nodes). Taken only if it’s provably from the owner; answers { accepted, code, message }.\n\n**Who:** Another Little Dipper or a service, signed.",
         "security": [
           {
             "peerSignature": []

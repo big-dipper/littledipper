@@ -178,6 +178,15 @@ export async function publicName(pp: { nameId: string | null } | null): Promise<
   return ownerName();
 }
 
+/** Every email address the owner has in Contact methods now (lower case): who may email this node (emailIn.ts). */
+export async function ownerEmails(): Promise<string[]> {
+  const cm = BUILT_IN_DOMAINS.find((d) => d.id === 'contact_methods');
+  if (!cm) return [];
+  return current(cm, await recordsOf('contact_methods'))
+    .map((r) => plainData(r)).filter((d) => d.kind === 'email' && typeof d.value === 'string')
+    .map((d) => String(d.value).trim().toLowerCase()).filter((v) => v.includes('@'));
+}
+
 /** The owner's main email, if they've added one. */
 export async function ownerEmail(): Promise<string> {
   return (await profileLines()).find((l) => l.key === 'email')?.value ?? '';

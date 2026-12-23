@@ -17,13 +17,13 @@ function summary(d: Domain | undefined, s: Suggestion, contacts: ContactLite[]) 
     .map((p) => (p.type === 'date' ? `${p.label} ${show(p, s.data[p.key], contacts)}` : show(p, s.data[p.key], contacts))).join(' · ');
 }
 
-const fromLabel = (doc: DocFull) => (doc.from.type === 'owner' ? 'You' : doc.from.type === 'app' ? 'An app' : doc.from.type === 'peer' ? 'A contact' : 'Little Dipper');
+const fromLabel = (doc: DocFull) => (doc.from.type === 'owner' ? 'You' : doc.from.type === 'app' ? 'An app' : doc.from.type === 'peer' ? 'A contact' : doc.from.id === 'email' ? 'Email' : 'Little Dipper');
 
 export default function Documents() {
   const { id } = useParams();
   const nav = useNavigate();
   const toast = useToast();
-  const { refresh } = useAdmin();
+  const { refresh, node } = useAdmin();
   const kinds = useDocKinds();
   const contacts = useContactsLite();
   const { data: catalog } = useAsync(fetchCatalog, []);
@@ -79,6 +79,7 @@ export default function Documents() {
         <div>
           <h1>Documents</h1>
           <p className="text-muted" style={{ margin: 0, maxWidth: 620 }}>Scans, photos and PDFs: IDs, insurance cards, leases, statements. New ones wait in the inbox until they’re filed, by you or your assistant.</p>
+          {node.email?.available && <p className="text-muted" style={{ margin: '6px 0 0', fontSize: 14 }}>Or forward them by email to <button className="link" style={{ font: 'inherit', padding: 0, border: 0, background: 'none', cursor: 'pointer', textDecoration: 'underline' }} title="Copy the address" onClick={async () => { await copy(node.email.available ? node.email.address : ''); toast('Address copied'); }}>{node.email.address}</button>.</p>}
         </div>
         <label className="btn btn-primary" style={{ cursor: 'pointer' }}>
           {uploading ? `Uploading ${uploading}…` : 'Upload'}

@@ -41,7 +41,7 @@ export function offsiteStatus(n: Pick<NodeDoc, 'offsite'>) {
 }
 
 let bd: { d: Descriptor; at: number } | null = null;
-async function bigDipper() {
+export async function bigDipperDescriptor() {
   if (!bd || Date.now() - bd.at > 3600_000) bd = { d: await lookupDescriptor(config.bigDipperUrl), at: Date.now() };
   return bd.d;
 }
@@ -49,7 +49,7 @@ async function bigDipper() {
 /** A signed call to one of Big Dipper's capabilities (backups, billing). */
 export async function callBigDipper<R>(capability: string, data: Record<string, unknown>): Promise<R> {
   const n = await getNode();
-  const d = await bigDipper();
+  const d = await bigDipperDescriptor();
   const out = await sendSigned<object, { result?: R }>(config.bigDipperUrl, `/peer/services/${capability}`, {
     type: 'service.call', to: d.nodeId, capability, address: canonicalUrl(n), data,
   }, d.signingKey);
