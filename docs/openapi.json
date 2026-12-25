@@ -3772,6 +3772,86 @@
         }
       }
     },
+    "/api/node/verification": {
+      "get": {
+        "tags": [
+          "Node"
+        ],
+        "operationId": "getApiNodeVerification",
+        "summary": "Verify my identity",
+        "description": "Verify my identity: where it stands, and the verified facts from Big Dipper’s signed statement.\n\n**Who:** The owner, signed in (passkey session).",
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
+    "/api/node/verification/refresh": {
+      "post": {
+        "tags": [
+          "Node"
+        ],
+        "operationId": "postApiNodeVerificationRefresh",
+        "summary": "Ask Big Dipper now, and collect a new signed statement if one is waiting",
+        "description": "Ask Big Dipper now, and collect a new signed statement if one is waiting.\n\n**Who:** The owner, signed in (passkey session).",
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
+    "/api/node/verification/remove": {
+      "post": {
+        "tags": [
+          "Node"
+        ],
+        "operationId": "postApiNodeVerificationRemove",
+        "summary": "Remove the verification",
+        "description": "Remove the verification: Big Dipper shows the statement as withdrawn, and this node forgets it.\n\n**Who:** The owner, signed in (passkey session).",
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
+    "/api/node/verification/start": {
+      "post": {
+        "tags": [
+          "Node"
+        ],
+        "operationId": "postApiNodeVerificationStart",
+        "summary": "Start an identity check",
+        "description": "Start an identity check: { sameDevice } answers with the checking service’s own page (open it, or show it as a QR code).\n\n**Who:** The owner, signed in (passkey session).",
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
     "/api/notifications": {
       "get": {
         "tags": [

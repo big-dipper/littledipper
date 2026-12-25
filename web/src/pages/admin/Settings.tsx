@@ -5,6 +5,7 @@ import { addr, bytes, copy, del, get, longDate, patch, post, put, saveFile, when
 import { Confirm, Dialog, Loading, Pills, QR, Toggle, useAction, useAsync, useToast, type ConfirmCfg, count } from '../../ui';
 import { useAdmin } from './Layout';
 import { ForwardFrom } from './ForwardFrom';
+import { VerifyIdentity } from './VerifyIdentity';
 import BigDipperSetup from './BigDipperSetup';
 import Apps from './Apps';
 import { AppearanceControls } from './Appearance';
@@ -343,6 +344,7 @@ function HostingTab() {
     <div style={{ display: 'grid', gap: 18 }}>
       <YourPlan />
       <EmailIn />
+      <VerifyIdentity />
       <div className="card" style={{ padding: '22px 24px', gap: 10 }}>
         <div className="card-kicker">Hosting</div>
         {rows.map(([k, v]) => <div key={k} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '8px 0', borderBottom: '1px solid var(--color-divider)', fontSize: 14, flexWrap: 'wrap' }}><span className="text-muted">{k}</span><span>{v}</span></div>)}

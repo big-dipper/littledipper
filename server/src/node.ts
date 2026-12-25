@@ -30,6 +30,8 @@ export type NodeDoc = Doc & {
   billing?: import('./billing.js').BillingState;
   /** Email in, on nodes Big Dipper hosts at a short address (see emailIn.ts). */
   emailIn?: import('./emailIn.js').EmailInState;
+  /** Verify my identity: Big Dipper's signed statement and the values behind it (see verification.ts). */
+  verification?: import('./verification.js').VerificationState;
   /** When the owner last saved a recovery kit. Without one, no backup can be restored anywhere else. */
   recoveryKitSavedAt?: string | null;
   blockedNodeIds?: string[];

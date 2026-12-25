@@ -12,6 +12,7 @@ import ownerRoutes from './routes/owner.js';
 import contactRoutes from './routes/contacts.js';
 import peerRoutes from './routes/peer.js';
 import emailRoutes from './routes/email.js';
+import verificationRoutes from './routes/verification.js';
 import miscRoutes from './routes/misc.js';
 import mcpRoutes from './routes/mcp.js';
 import oauthRoutes from './routes/oauth.js';
@@ -103,6 +104,7 @@ export async function buildApp(opts: { onRoute?: (method: string, url: string) =
   await app.register(contactRoutes);
   await app.register(peerRoutes);
   await app.register(emailRoutes);
+  await app.register(verificationRoutes);
   await app.register(miscRoutes);
   await app.register(messageRoutes);
   await app.register(documentRoutes);

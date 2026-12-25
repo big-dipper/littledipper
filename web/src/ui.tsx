@@ -130,12 +130,12 @@ export const Striped = ({ size, radius = '50%', label, step = 8 }: { size: numbe
   <div style={{ width: size, height: size, borderRadius: radius, background: `repeating-linear-gradient(45deg,var(--color-neutral-200) 0 ${step}px,var(--color-neutral-300) ${step}px ${step * 2}px)`, display: 'grid', placeItems: 'center', fontFamily: 'var(--mono)', fontSize: 10, color: 'var(--color-neutral-700)', flex: 'none' }}>{label}</div>
 );
 
-export function QR({ text, size = 150 }: { text: string; size?: number }) {
+export function QR({ text, size = 150, alt = 'QR code for the invite link' }: { text: string; size?: number; alt?: string }) {
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
     QRCode.toDataURL(text, { margin: 1, width: size * 2, color: { dark: '#1c2230', light: '#fbf9f6' } }).then(setSrc).catch(() => setSrc(null));
   }, [text, size]);
-  return src ? <img src={src} alt="QR code for the invite link" width={size} height={size} style={{ borderRadius: 24, flex: 'none' }} /> : <Striped size={size} radius={24} label="QR code" />;
+  return src ? <img src={src} alt={alt} width={size} height={size} style={{ borderRadius: 24, flex: 'none' }} /> : <Striped size={size} radius={24} label="QR code" />;
 }
 
 /** Decorative soft circles. */
