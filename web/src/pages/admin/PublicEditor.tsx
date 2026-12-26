@@ -11,8 +11,10 @@ type Section =
   | { type: 'details' }
   | { type: 'about'; text: string }
   | { type: 'domain'; domain: string; title?: string; parts: string[]; scope: 'all' | 'current'; hidden: string[] }
-  | { type: 'resume'; documentId: string; title?: string };
+  | { type: 'resume'; documentId: string; title?: string }
+  | { type: 'identity'; facts: string[] };
 type PP = { nameId: string | null; headline: string; fieldKeys: string[]; connectRequests: 'off' | 'anyone'; connectButton?: boolean; madeWith?: boolean; sections: Section[]; view: ProfileViewData };
+type Verification = { available: boolean; statement?: { facts: { key: string; label: string; value: unknown }[] } | null };
 type Option = { domain: string; label: string; dated: boolean; parts: { key: string; label: string }[]; defaultParts: string[]; records: { id: string; title: string; current: boolean; validFrom: string | null; validTo: string | null }[] };
 
 const DOMAIN_TITLES: Record<string, string> = { contact_methods: 'Contact', employment: 'Work history', education: 'Education', credentials: 'Licenses & certifications' };
@@ -27,6 +29,8 @@ export default function PublicEditor() {
   const { data: fields } = useAsync(() => get<{ items: Field[] }>('/api/profile'), []);
   const { data: opts } = useAsync(() => get<{ domains: Option[] }>('/api/public-profile/options'), []);
   const { data: docs, reload: reloadDocs } = useAsync(() => get<{ items: DocFull[] }>('/api/documents?status=filed'), []);
+  const { data: ver } = useAsync(() => get<Verification>('/api/node/verification').catch(() => null), []);
+  const verifiedFacts = ver?.statement?.facts ?? [];
   const { data: names } = useAsync(() => get<{ items: { id: string; title: string; current: boolean; data: { full?: string } }[] }>('/api/data/names?current=true'), []);
   const [header, setHeader] = useState<{ headline: string } | null>(null);
   const [open, setOpen] = useState<number | null>(null);
@@ -74,10 +78,11 @@ export default function PublicEditor() {
   const dropPhoto = async () => { if (await run(() => del('/api/public-profile/avatar'))) setData({ ...pp, view: { ...pp.view, avatarUrl: null } }); };
 
   const domainOpt = (id: string) => opts.domains.find((d) => d.domain === id);
-  const nameOf = (s: Section) => s.type === 'details' ? 'Details' : s.type === 'about' ? 'About' : s.type === 'resume' ? (s.title || 'Résumé') : (s.title || DOMAIN_TITLES[s.domain] || domainOpt(s.domain)?.label || s.domain);
+  const nameOf = (s: Section) => s.type === 'details' ? 'Details' : s.type === 'about' ? 'About' : s.type === 'identity' ? 'Verified identity' : s.type === 'resume' ? (s.title || 'Résumé') : (s.title || DOMAIN_TITLES[s.domain] || domainOpt(s.domain)?.label || s.domain);
   const blurb = (s: Section) => {
     if (s.type === 'details') return `${pp.fieldKeys.length} field${pp.fieldKeys.length === 1 ? '' : 's'} shown`;
     if (s.type === 'about') return s.text ? s.text.slice(0, 60) + (s.text.length > 60 ? '…' : '') : 'Empty: hidden until you write something';
+    if (s.type === 'identity') return !verifiedFacts.length ? 'Hidden: verify your identity first (Settings → Hosting)' : s.facts.length ? `${s.facts.length} verified fact${s.facts.length === 1 ? '' : 's'} shown` : 'Nothing chosen: hidden';
     if (s.type === 'resume') return docs?.items.find((d) => d.id === s.documentId)?.title ?? 'Document missing';
     const o = domainOpt(s.domain);
     const n = (o?.records ?? []).filter((r) => !s.hidden.includes(r.id) && (s.scope === 'all' || r.current)).length;
@@ -86,6 +91,7 @@ export default function PublicEditor() {
 
   const addable = [
     ...(!pp.sections.some((s) => s.type === 'about') ? [{ label: 'About', s: { type: 'about', text: '' } as Section }] : []),
+    ...(verifiedFacts.length && !pp.sections.some((s) => s.type === 'identity') ? [{ label: 'Verified identity', s: { type: 'identity', facts: ['person'] } as Section }] : []),
     ...(!pp.sections.some((s) => s.type === 'details') ? [{ label: 'Details', s: { type: 'details' } as Section }] : []),
     ...[...opts.domains].sort((a, b) => (ORDER.indexOf(a.domain) + 1 || 99) - (ORDER.indexOf(b.domain) + 1 || 99))
       .filter((o) => !pp.sections.some((s) => s.type === 'domain' && s.domain === o.domain))
@@ -185,6 +191,22 @@ export default function PublicEditor() {
                         </>
                       );
                     })()}
+
+                    {s.type === 'identity' && (
+                      <div style={{ display: 'grid', gap: 8 }}>
+                        <div className="text-muted" style={{ fontSize: 13 }}>Facts Big Dipper checked and signed. Visitors see a checkmark and can check them themselves. Show as little as you like: “A real person” on its own says a lot.</div>
+                        {verifiedFacts.map((f) => {
+                          const on = s.facts.includes(f.key);
+                          const shown = f.value === true ? 'Yes' : f.value === false ? 'No' : String(f.value);
+                          return (
+                            <div key={f.key} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '6px 0', borderBottom: '1px solid var(--color-divider)' }}>
+                              <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14 }}>{f.label}</div><div className="text-muted" style={{ fontSize: 12 }}>{on ? shown : 'Hidden'}</div></div>
+                              <Toggle on={on} label={`Show ${f.label} publicly`} onChange={() => update(i, { ...s, facts: on ? s.facts.filter((k) => k !== f.key) : [...s.facts, f.key] })} />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
 
                     {s.type === 'resume' && (
                       <div style={{ display: 'grid', gap: 8 }}>

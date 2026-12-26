@@ -4487,7 +4487,7 @@
         ],
         "operationId": "putApiPublicProfile",
         "summary": "Update header, visible field keys",
-        "description": "Update header, visible field keys (secret keys rejected), connectRequests (anyone | off), connectButton (boolean) and sections: [{ type: details } | { type: about, text } | { type: domain, domain, parts, scope: all|current, hidden: [recordId], title? } | { type: resume, documentId, title? }]. Secret parts, contact links and non-public categories are rejected.\n\n**Who:** The owner, an app key with the scope shown, or an assistant (scope `public:write`).",
+        "description": "Update header, visible field keys (secret keys rejected), connectRequests (anyone | off), connectButton (boolean) and sections: [{ type: details } | { type: about, text } | { type: domain, domain, parts, scope: all|current, hidden: [recordId], title? } | { type: resume, documentId, title? } | { type: identity, facts: [person|legalName|birthDate|over18|over21|documentCountry] }]. Secret parts, contact links and non-public categories are rejected.\n\n**Who:** The owner, an app key with the scope shown, or an assistant (scope `public:write`).",
         "security": [
           {
             "ownerKey": [
@@ -5255,6 +5255,32 @@
         }
       }
     },
+    "/public/identity": {
+      "get": {
+        "tags": [
+          "Public"
+        ],
+        "operationId": "getPublicIdentity",
+        "summary": "The proof behind a verified identity section",
+        "description": "The proof behind a verified identity section: Big Dipper’s signed statement, its signature, and the salt and value of only the facts the owner shows. With challenge (16–128 of A–Z a–z 0–9 - _), this node also signs { challenge, address, nodeId, statementId, at } with its own key, so a copy elsewhere fails. 404 not_shown when the profile shows no verified identity.\n\n**Who:** Anyone.",
+        "parameters": [
+          {
+            "name": "challenge",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
     "/public/invites/{token}": {
       "get": {
         "tags": [
@@ -5288,7 +5314,7 @@
         ],
         "operationId": "getPublicProfile",
         "summary": "Public profile",
-        "description": "Public profile: header, photo URL and sections in the owner’s order (details, about, entries from public categories, résumé). fields is kept for older clients.\n\n**Who:** Anyone.",
+        "description": "Public profile: header, photo URL and sections in the owner’s order (details, about, entries from public categories, résumé, verified identity with a checkUrl). fields is kept for older clients.\n\n**Who:** Anyone.",
         "security": [],
         "responses": {
           "default": {

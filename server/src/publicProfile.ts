@@ -10,13 +10,17 @@ import type { PublicProfileDoc } from './federation.js';
 import type { DocumentDoc } from './documents.js';
 import type { FileDoc } from './files.js';
 import { displayPhone } from './methods.js';
+import { FACT_LABELS } from './verification.js';
+import { canonicalUrl, getNode } from './node.js';
 import { displayValue, getDomain, isCurrent, partSens, plainData, recordsOf, renderTitle, sortRecords, type DomainDef, type PartDef } from './domains/records.js';
 
 export type PublicSection =
   | { type: 'details' }
   | { type: 'about'; text: string }
   | { type: 'domain'; domain: string; title?: string; parts: string[]; scope: 'all' | 'current'; hidden: string[] }
-  | { type: 'resume'; documentId: string; title?: string };
+  | { type: 'resume'; documentId: string; title?: string }
+  /** Facts from Big Dipper's signed identity statement, the ones the owner picks. Never the profile's own values. */
+  | { type: 'identity'; facts: string[] };
 
 const MAX_SECTIONS = 12;
 
@@ -65,6 +69,14 @@ export async function checkSections(input: unknown): Promise<PublicSection[]> {
         const doc = await ctx.store.get<DocumentDoc>('documents', String(raw.documentId ?? ''));
         if (!doc) throw bad('invalid_value', 'Résumé: no such document');
         out.push({ type: 'resume', documentId: doc._id, title: raw.title ? String(raw.title).slice(0, 80) : undefined });
+        break;
+      }
+      case 'identity': {
+        if (out.some((x) => x.type === 'identity')) throw bad('invalid_value', 'Only one verified identity section');
+        const facts = (Array.isArray(raw.facts) ? (raw.facts as unknown[]).map(String) : ['person']);
+        const unknown = facts.find((f) => !(f in FACT_LABELS));
+        if (unknown) throw bad('invalid_value', `Not a verified fact: ${unknown}`);
+        out.push({ type: 'identity', facts: Object.keys(FACT_LABELS).filter((f) => facts.includes(f)) });
         break;
       }
       default:
@@ -129,6 +141,31 @@ async function liveFile(id: string | null) {
   return id && (await ctx.store.get<FileDoc>('files', id)) ? id : null;
 }
 
+/**
+ * The facts the owner chose from their identity statement, the values Big Dipper signed, and where anyone can check
+ * them. Nothing shows if there's no statement (never verified, or removed). The proof itself is /public/identity.
+ */
+export async function identityShown(s: Extract<PublicSection, { type: 'identity' }>) {
+  const n = await getNode();
+  const v = n.verification;
+  if (!v?.statement || !v.signature || !v.disclosures) return null;
+  const facts = s.facts.filter((f) => v.disclosures![f] && v.statement!.facts[f]);
+  if (!facts.length) return null;
+  return { n, statement: v.statement, signature: v.signature, facts, disclosures: Object.fromEntries(facts.map((f) => [f, v.disclosures![f]])) };
+}
+
+async function identityView(s: Extract<PublicSection, { type: 'identity' }>) {
+  const x = await identityShown(s);
+  if (!x) return null;
+  return {
+    type: 'identity' as const,
+    facts: x.facts.map((f) => ({ key: f, label: FACT_LABELS[f], value: x.disclosures[f].value as string | boolean })),
+    issuedAt: x.statement.issuedAt, renewalDue: x.statement.renewalDue, checkedBy: x.statement.checked.by,
+    // The node's address goes after #, so Big Dipper's server never learns which profile someone is checking.
+    checkUrl: `${x.statement.issuerAddress}/verify/check#node=${encodeURIComponent(canonicalUrl(x.n))}`,
+  };
+}
+
 /** Exactly what visitors get. */
 export async function publicView(pp: PublicProfileDoc) {
   const sections = [];
@@ -136,6 +173,7 @@ export async function publicView(pp: PublicProfileDoc) {
     if (s.type === 'details') sections.push({ type: 'details' as const, fields: await publicFields(pp) });
     else if (s.type === 'about') { if (s.text.trim()) sections.push({ type: 'about' as const, text: s.text }); }
     else if (s.type === 'domain') { const v = await domainItems(s); if (v && v.items.length) sections.push(v); }
+    else if (s.type === 'identity') { const v = await identityView(s); if (v) sections.push(v); }
     else if (s.type === 'resume') {
       const doc = await ctx.store.get<DocumentDoc>('documents', s.documentId);
       if (doc) sections.push({ type: 'resume' as const, title: s.title || 'Résumé', document: { title: doc.title, updatedAt: doc.updatedAt, pages: doc.pages.map((p) => ({ ...p, url: publicFileUrl(p.id) })) } });

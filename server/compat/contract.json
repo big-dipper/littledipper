@@ -106,6 +106,7 @@
     "GET /peer/profile",
     "GET /public/copies/{}",
     "GET /public/copies/{}/download",
+    "GET /public/identity",
     "GET /public/invites/{}",
     "GET /public/profile",
     "GET /public/profile/files/{}",

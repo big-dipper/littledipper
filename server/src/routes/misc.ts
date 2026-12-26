@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { ctx } from '../ctx.js';
 import { audit, ownerActor } from '../audit.js';
-import { bad, bearer, checkKeyScopes, COOKIE, findKey, HttpError, issueKey, notFound, requireOwner, requireSession, SCOPES, type ApiKeyDoc, type AssistantMode } from '../auth.js';
+import { bad, bearer, checkKeyScopes, COOKIE, findKey, HttpError, issueKey, notFound, rateLimit, requireOwner, requireSession, SCOPES, type ApiKeyDoc, type AssistantMode } from '../auth.js';
 
 const MODE_TEXT: Record<AssistantMode, string> = { answer: 'answer questions only', suggest: 'suggest changes', make: 'make changes' };
 import { ownerName, profileLines, PROFILE_LINES, publicName } from '../profile.js';
@@ -12,7 +12,8 @@ import { contactsSharing, endLink, nudgePeers } from '../contacts.js';
 import { listDomains, recordOut, versionRecord } from '../domains/records.js';
 import { appVersions, sessionsOf, undoChanges } from '../undo.js';
 import { getOwner } from '../owner.js';
-import { checkSections, publicFields, publicView, sectionsOf } from '../publicProfile.js';
+import { checkSections, identityShown, publicFields, publicView, sectionsOf } from '../publicProfile.js';
+import { sign } from '../crypto.js';
 import type { AuditDoc } from '../audit.js';
 
 async function profileDoc() {
@@ -36,6 +37,32 @@ export default async function miscRoutes(app: FastifyInstance) {
     return {
       ...(await publicView(pp)), fields: await publicFields(pp),
       connectButton: !!pp.connectButton && pp.connectRequests === 'anyone', madeWith: pp.madeWith !== false, address: canonicalUrl(n), ownerFirstName: ((await publicName(pp)) || (await ownerName())).split(' ')[0],
+    };
+  });
+
+  /**
+   * The proof behind the profile's "Verified by Big Dipper": Big Dipper's signed statement, and the values of only the
+   * facts the owner chose to show. Anyone can check it without asking Big Dipper or this node to vouch: the statement
+   * is signed by Big Dipper, each fact is checked against its digest, and with ?challenge= this node also signs the
+   * challenge with its own key, so a copy of the statement on someone else's page doesn't pass. Whether it still
+   * stands is Big Dipper's /verify/status.
+   */
+  app.get('/public/identity', async (req, reply) => {
+    reply.header('access-control-allow-origin', '*').header('cache-control', 'no-store');
+    rateLimit(req, 'public-identity', 60, 60_000);
+    const n = await getNode();
+    if (!n.claimed) throw notFound('not_claimed');
+    const pp = await ctx.store.get<PublicProfileDoc>('publicProfile', 'public');
+    const sec = pp && sectionsOf(pp).find((s) => s.type === 'identity');
+    const x = sec && sec.type === 'identity' ? await identityShown(sec) : null;
+    if (!x) throw new HttpError(404, 'not_shown', 'This Little Dipper doesn’t show a verified identity.');
+    const challenge = String((req.query as { challenge?: string }).challenge ?? '');
+    if (challenge && !/^[A-Za-z0-9_-]{16,128}$/.test(challenge)) throw bad('invalid_value', 'challenge: 16 to 128 letters, digits, - or _');
+    const address = canonicalUrl(n);
+    const proof = challenge ? { type: 'littledipper.identity-proof', challenge, address, nodeId: n._id, statementId: x.statement.id, at: new Date().toISOString() } : null;
+    return {
+      address, nodeId: n._id, statement: x.statement, signature: x.signature, disclosures: x.disclosures,
+      ...(proof ? { proof, proofSignature: sign(ctx.keys.signing.privateKey, proof) } : {}),
     };
   });
 

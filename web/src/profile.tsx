@@ -16,7 +16,8 @@ export type ViewSection =
   | { type: 'details'; fields: Field[] }
   | { type: 'about'; text: string }
   | { type: 'domain'; domain: string; title: string; dated: boolean; group?: string; noun?: string; items: Item[] }
-  | { type: 'resume'; title: string; document: { title: string; updatedAt: string; pages: Page[] } };
+  | { type: 'resume'; title: string; document: { title: string; updatedAt: string; pages: Page[] } }
+  | { type: 'identity'; facts: { key: string; label: string; value: string | boolean }[]; issuedAt: string; renewalDue: string; checkedBy: string; checkUrl: string };
 export type ProfileViewData = { displayName: string; headline: string; avatarUrl: string | null; sections: ViewSection[] };
 
 export function Portrait({ name, url, size }: { name: string; url: string | null; size: number }) {
@@ -36,7 +37,30 @@ function detailsSummary(fields: Field[]) {
   return parts.length ? parts.join(' · ') : fields.map((f) => f.label).join(', ');
 }
 
-function sectionSummary(s: Exclude<ViewSection, { type: 'about' }>) {
+type Identity = Extract<ViewSection, { type: 'identity' }>;
+/** A birth date is the same day everywhere: never shift it by time zone. */
+const ymd = (v: string) => { const [y, m, d] = v.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }); };
+/** "A real person", "Over 21": a yes reads as the fact itself; a value reads with its label. */
+const factText = (f: Identity['facts'][number]) => typeof f.value === 'boolean' ? (f.value ? f.label : `Not ${f.label.toLowerCase()}`) : `${f.label}: ${f.key === 'birthDate' ? ymd(f.value) : f.value}`;
+
+/** The checkmark: only facts from Big Dipper's signed statement, and a link anyone can use to check them. */
+function Verified({ s, compact }: { s: Identity; compact?: boolean }) {
+  return (
+    <div style={{ display: 'grid', gap: 8, padding: compact ? '10px 12px' : '12px 16px', borderRadius: 16, background: 'var(--color-accent-100)' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <span aria-hidden style={{ width: compact ? 18 : 22, height: compact ? 18 : 22, borderRadius: '50%', display: 'grid', placeItems: 'center', background: 'var(--color-accent-2)', color: '#fff', fontWeight: 700, fontSize: compact ? 11 : 13, flex: 'none' }}>✓</span>
+        <span style={{ fontWeight: 600, fontSize: compact ? 13 : 15 }}>Verified by Big Dipper</span>
+        <span className="text-muted" style={{ fontSize: compact ? 11 : 13 }}>{monthYear(s.issuedAt)}</span>
+        <a href={s.checkUrl} target="_blank" rel="noopener noreferrer" style={{ marginLeft: 'auto', fontSize: compact ? 12 : 14 }}>Check it yourself</a>
+      </div>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+        {s.facts.map((f) => <span key={f.key} className="tag tag-outline" style={{ fontSize: compact ? 11 : 13 }}>{factText(f)}</span>)}
+      </div>
+    </div>
+  );
+}
+
+function sectionSummary(s: Exclude<ViewSection, { type: 'about' | 'identity' }>) {
   if (s.type === 'details') return detailsSummary(s.fields);
   if (s.type === 'resume') return `${s.document.pages.length > 1 ? `${s.document.pages.length} pages · ` : ''}Updated ${monthYear(s.document.updatedAt)}`;
   if (s.items.every((it) => it.contact)) return [...new Set(s.items.map((it) => it.contact!.label))].join(' · ');
@@ -60,13 +84,14 @@ export function ProfileView({ p, compact, actions }: { p: ProfileViewData; compa
   const [viewing, setViewing] = useState<Page[] | null>(null);
   const h = compact ? { name: 24, head: 13, body: 13, photo: 60, pad: '18px 20px', fold: 30 } : { name: 34, head: 16, body: 15, photo: 84, pad: '26px 28px', fold: 36 };
   const about = p.sections.filter((s): s is Extract<ViewSection, { type: 'about' }> => s.type === 'about');
+  const verified = p.sections.find((s): s is Identity => s.type === 'identity');
   // Where you live reads best beside your name, so it moves out of the details into the card. The name the card
   // already shows isn't said twice: a new owner's page shouldn't open a fold that holds only their name.
   const livesIn = p.sections.flatMap((s) => (s.type === 'details' ? s.fields : [])).find((f) => f.key === 'lives_in')?.value;
   const inCard = (f: Field) => f.key === 'lives_in' || (f.key === 'preferred_name' && f.value === p.displayName);
   const folds = p.sections
     .map((s) => (s.type === 'details' ? { ...s, fields: s.fields.filter((f) => !inCard(f)) } : s))
-    .filter((s): s is Exclude<ViewSection, { type: 'about' }> => s.type !== 'about' && (s.type !== 'details' || s.fields.length > 0));
+    .filter((s): s is Exclude<ViewSection, { type: 'about' | 'identity' }> => s.type !== 'about' && s.type !== 'identity' && (s.type !== 'details' || s.fields.length > 0));
 
   return (
     <div className={`pp${compact ? ' pp-compact' : ''}`} style={{ display: 'grid', gap: compact ? 10 : 14, maxWidth: 640 }}>
@@ -79,6 +104,7 @@ export function ProfileView({ p, compact, actions }: { p: ProfileViewData; compa
             {livesIn && <p className="text-muted" style={{ fontSize: h.head - 2, margin: '4px 0 0', display: 'flex', gap: 5, alignItems: 'center' }}><ContactIcon kind="postal" size={h.head - 2} />{livesIn}</p>}
           </div>
         </div>
+        {verified && <Verified s={verified} compact={compact} />}
         {about.map((s, i) => <p key={i} style={{ fontSize: h.body, lineHeight: 1.6, whiteSpace: 'pre-wrap', margin: 0, maxWidth: '58ch', textWrap: 'pretty' }}>{s.text}</p>)}
         {actions && <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>{actions}</div>}
       </div>
@@ -142,7 +168,7 @@ export function ProfileView({ p, compact, actions }: { p: ProfileViewData; compa
         </details>
       ))}
 
-      {!about.length && !folds.length && <p className="text-muted" style={{ margin: '8px 0 0', fontSize: compact ? 13 : undefined }}>Nothing else here is public yet.</p>}
+      {!about.length && !folds.length && !verified && <p className="text-muted" style={{ margin: '8px 0 0', fontSize: compact ? 13 : undefined }}>Nothing else here is public yet.</p>}
       {viewing && <Lightbox title={p.displayName} pages={viewing} urlFor={(x) => (x as Page).url} onClose={() => setViewing(null)} />}
     </div>
   );

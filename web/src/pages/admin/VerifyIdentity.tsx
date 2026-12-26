@@ -3,7 +3,7 @@
  * nagging). The plain disclosures come first; the ID photo and selfie happen on Didit's own page, on a phone.
  */
 import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { get, longDate, post } from '../../api';
 import { Confirm, Dialog, QR, useAsync, useToast, type ConfirmCfg } from '../../ui';
 
@@ -88,6 +88,7 @@ export function VerifyIdentity() {
       <div className="text-muted" style={{ fontSize: 13 }}>
         {st.renewalOverdue ? 'Renew with a new check whenever you like.' : `Renewal due ${longDate(st.renewalDue)}. Nothing is charged automatically.`} Editing your profile never changes this statement.
       </div>
+      <div style={{ fontSize: 14 }}><Link to="/admin/public">Show a checkmark on your public profile</Link> <span className="text-muted">· you choose which facts</span></div>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
         {r.canStart && <button className="btn btn-primary" disabled={busy} onClick={() => setReading(true)}>Renew</button>}
         <button className="btn btn-secondary" onClick={() => setConfirm({
