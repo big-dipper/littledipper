@@ -10,7 +10,7 @@ import type { PublicProfileDoc } from './federation.js';
 import type { DocumentDoc } from './documents.js';
 import type { FileDoc } from './files.js';
 import { displayPhone } from './methods.js';
-import { FACT_LABELS } from './verification.js';
+import { FACT_LABELS, profileMatch } from './verification.js';
 import { canonicalUrl, getNode } from './node.js';
 import { displayValue, getDomain, isCurrent, partSens, plainData, recordsOf, renderTitle, sortRecords, type DomainDef, type PartDef } from './domains/records.js';
 
@@ -143,12 +143,14 @@ async function liveFile(id: string | null) {
 
 /**
  * The facts the owner chose from their identity statement, the values Big Dipper signed, and where anyone can check
- * them. Nothing shows if there's no statement (never verified, or removed). The proof itself is /public/identity.
+ * them. Nothing shows if there's no statement (never verified, or removed), or while the profile doesn't match the
+ * ID: a checkmark never vouches for a profile that says something else. The proof itself is /public/identity.
  */
 export async function identityShown(s: Extract<PublicSection, { type: 'identity' }>) {
   const n = await getNode();
   const v = n.verification;
   if (!v?.statement || !v.signature || !v.disclosures) return null;
+  if (!(await profileMatch())?.ok) return null;
   const facts = s.facts.filter((f) => v.disclosures![f] && v.statement!.facts[f]);
   if (!facts.length) return null;
   return { n, statement: v.statement, signature: v.signature, facts, disclosures: Object.fromEntries(facts.map((f) => [f, v.disclosures![f]])) };

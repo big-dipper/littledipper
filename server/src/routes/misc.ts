@@ -59,7 +59,9 @@ export default async function miscRoutes(app: FastifyInstance) {
     const challenge = String((req.query as { challenge?: string }).challenge ?? '');
     if (challenge && !/^[A-Za-z0-9_-]{16,128}$/.test(challenge)) throw bad('invalid_value', 'challenge: 16 to 128 letters, digits, - or _');
     const address = canonicalUrl(n);
-    const proof = challenge ? { type: 'littledipper.identity-proof', challenge, address, nodeId: n._id, statementId: x.statement.id, at: new Date().toISOString() } : null;
+    // The name the profile shows goes into the signed proof, so a checker compares the name this node vouches for.
+    const name = (await publicName(pp ?? null)) || null;
+    const proof = challenge ? { type: 'littledipper.identity-proof', challenge, address, nodeId: n._id, statementId: x.statement.id, name, at: new Date().toISOString() } : null;
     return {
       address, nodeId: n._id, statement: x.statement, signature: x.signature, disclosures: x.disclosures,
       ...(proof ? { proof, proofSignature: sign(ctx.keys.signing.privateKey, proof) } : {}),

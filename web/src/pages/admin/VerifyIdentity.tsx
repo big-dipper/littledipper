@@ -12,6 +12,7 @@ type Status = {
   available: boolean; why?: string; planStarted?: boolean;
   remote?: { state: string; reason: string | null; checkedAt: string | null; canStart: boolean; retryLeft: boolean; renewalDue: string | null };
   statement?: { id: string; issuedAt: string; renewalDue: string; checkedBy: string; status: string; renewalOverdue: boolean; facts: Fact[] } | null;
+  match?: { ok: boolean; lines: { key: string; label: string; profile: string | null; onId: string; ok: boolean; fix: string }[] } | null;
 };
 
 const monthYear = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
@@ -86,9 +87,10 @@ export function VerifyIdentity() {
         {st.facts.map((f) => <div key={f.key} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '8px 0', borderBottom: '1px solid var(--color-divider)', fontSize: 14 }}><span className="text-muted">{f.label}</span><span>{show(f)}</span></div>)}
       </div>
       <div className="text-muted" style={{ fontSize: 13 }}>
-        {st.renewalOverdue ? 'Renew with a new check whenever you like.' : `Renewal due ${longDate(st.renewalDue)}. Nothing is charged automatically.`} Editing your profile never changes this statement.
+        {st.renewalOverdue ? 'Renew with a new check whenever you like.' : `Renewal due ${longDate(st.renewalDue)}. Nothing is charged automatically.`}
       </div>
-      <div style={{ fontSize: 14 }}><Link to="/admin/public">Show a checkmark on your public profile</Link> <span className="text-muted">· you choose which facts</span></div>
+      <Match m={s.match ?? null} />
+      {s.match?.ok && <div style={{ fontSize: 14 }}><Link to="/admin/public">Show a checkmark on your public profile</Link> <span className="text-muted">· you choose which facts</span></div>}
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
         {r.canStart && <button className="btn btn-primary" disabled={busy} onClick={() => setReading(true)}>Renew</button>}
         <button className="btn btn-secondary" onClick={() => setConfirm({
@@ -140,6 +142,25 @@ export function VerifyIdentity() {
       </Dialog>
     )}
   </>);
+}
+
+/**
+ * The checkmark says "this profile matches a government ID", so it only shows while it does. A line that doesn't
+ * match says what each side says and where to change it.
+ */
+function Match({ m }: { m: Status['match'] }) {
+  if (!m) return null;
+  if (m.ok) return <div style={{ fontSize: 14 }}><span style={{ color: 'var(--color-accent-2)', fontWeight: 600 }}>✓ Your profile matches your ID.</span> <span className="text-muted">If you change your name or birth date, the checkmark comes off until they match again.</span></div>;
+  const val = (l: NonNullable<Status['match']>['lines'][number], v: string | null) => !v ? 'nothing yet' : l.key === 'birthDate' ? day(v) : v;
+  return (
+    <div style={{ display: 'grid', gap: 8, padding: '12px 14px', borderRadius: 12, background: 'var(--color-accent-100)', fontSize: 14, maxWidth: 640 }}>
+      <div style={{ fontWeight: 600 }}>Your profile doesn’t match your ID, so no checkmark shows.</div>
+      {m.lines.filter((l) => !l.ok).map((l) => (
+        <div key={l.key}>{l.label}: your ID says <b>{val(l, l.onId)}</b>, your profile says <b>{val(l, l.profile)}</b>. <Link to={l.fix}>Change it</Link></div>
+      ))}
+      <div className="text-muted" style={{ fontSize: 13 }}>Capitals, accents and a missing middle name don’t count. Nicknames do.</div>
+    </div>
+  );
 }
 
 /** Everything they should know before anything is collected. */

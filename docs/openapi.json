@@ -3779,7 +3779,7 @@
         ],
         "operationId": "getApiNodeVerification",
         "summary": "Verify my identity",
-        "description": "Verify my identity: where it stands, and the verified facts from Big Dipper’s signed statement.\n\n**Who:** The owner, signed in (passkey session).",
+        "description": "Verify my identity: where it stands, the verified facts from Big Dipper’s signed statement, and match: whether the profile’s legal name, birth date and public name still match the ID (the checkmark shows only while they do).\n\n**Who:** The owner, signed in (passkey session).",
         "security": [
           {
             "ownerSession": []
@@ -5262,7 +5262,7 @@
         ],
         "operationId": "getPublicIdentity",
         "summary": "The proof behind a verified identity section",
-        "description": "The proof behind a verified identity section: Big Dipper’s signed statement, its signature, and the salt and value of only the facts the owner shows. With challenge (16–128 of A–Z a–z 0–9 - _), this node also signs { challenge, address, nodeId, statementId, at } with its own key, so a copy elsewhere fails. 404 not_shown when the profile shows no verified identity.\n\n**Who:** Anyone.",
+        "description": "The proof behind a verified identity section: Big Dipper’s signed statement, its signature, and the salt and value of only the facts the owner shows. With challenge (16–128 of A–Z a–z 0–9 - _), this node also signs { challenge, address, nodeId, statementId, name, at } with its own key (name: the name the public profile shows), so a copy elsewhere fails. 404 not_shown when the profile shows no verified identity, or the profile no longer matches the ID.\n\n**Who:** Anyone.",
         "parameters": [
           {
             "name": "challenge",

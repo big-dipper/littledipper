@@ -14,7 +14,7 @@ type Section =
   | { type: 'resume'; documentId: string; title?: string }
   | { type: 'identity'; facts: string[] };
 type PP = { nameId: string | null; headline: string; fieldKeys: string[]; connectRequests: 'off' | 'anyone'; connectButton?: boolean; madeWith?: boolean; sections: Section[]; view: ProfileViewData };
-type Verification = { available: boolean; statement?: { facts: { key: string; label: string; value: unknown }[] } | null };
+type Verification = { available: boolean; statement?: { facts: { key: string; label: string; value: unknown }[] } | null; match?: { ok: boolean; lines: { key: string; label: string; ok: boolean }[] } | null };
 type Option = { domain: string; label: string; dated: boolean; parts: { key: string; label: string }[]; defaultParts: string[]; records: { id: string; title: string; current: boolean; validFrom: string | null; validTo: string | null }[] };
 
 const DOMAIN_TITLES: Record<string, string> = { contact_methods: 'Contact', employment: 'Work history', education: 'Education', credentials: 'Licenses & certifications' };
@@ -82,7 +82,7 @@ export default function PublicEditor() {
   const blurb = (s: Section) => {
     if (s.type === 'details') return `${pp.fieldKeys.length} field${pp.fieldKeys.length === 1 ? '' : 's'} shown`;
     if (s.type === 'about') return s.text ? s.text.slice(0, 60) + (s.text.length > 60 ? '…' : '') : 'Empty: hidden until you write something';
-    if (s.type === 'identity') return !verifiedFacts.length ? 'Hidden: verify your identity first (Settings → Hosting)' : s.facts.length ? `${s.facts.length} verified fact${s.facts.length === 1 ? '' : 's'} shown` : 'Nothing chosen: hidden';
+    if (s.type === 'identity') return !verifiedFacts.length ? 'Hidden: verify your identity first (Settings → Hosting)' : ver?.match && !ver.match.ok ? 'Hidden: your profile doesn’t match your ID' : s.facts.length ? `${s.facts.length} verified fact${s.facts.length === 1 ? '' : 's'} shown` : 'Nothing chosen: hidden';
     if (s.type === 'resume') return docs?.items.find((d) => d.id === s.documentId)?.title ?? 'Document missing';
     const o = domainOpt(s.domain);
     const n = (o?.records ?? []).filter((r) => !s.hidden.includes(r.id) && (s.scope === 'all' || r.current)).length;
@@ -195,6 +195,11 @@ export default function PublicEditor() {
                     {s.type === 'identity' && (
                       <div style={{ display: 'grid', gap: 8 }}>
                         <div className="text-muted" style={{ fontSize: 13 }}>Facts Big Dipper checked and signed. Visitors see a checkmark and can check them themselves. Show as little as you like: “A real person” on its own says a lot.</div>
+                        {ver?.match && !ver.match.ok && (
+                          <div style={{ fontSize: 13, padding: '10px 12px', borderRadius: 12, background: 'var(--color-accent-100)' }}>
+                            Hidden for now: {ver.match.lines.filter((l) => !l.ok).map((l) => l.label.toLowerCase()).join(', ')} doesn’t match your ID. The checkmark shows again once it does. <Link to="/admin/settings/hosting">See what’s different</Link>
+                          </div>
+                        )}
                         {verifiedFacts.map((f) => {
                           const on = s.facts.includes(f.key);
                           const shown = f.value === true ? 'Yes' : f.value === false ? 'No' : String(f.value);

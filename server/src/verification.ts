@@ -4,14 +4,18 @@
  * chooses what anyone sees, one fact at a time ("over 21" without a name).
  *
  * The ID photos and selfie go only to the checking service's own page, never through this node or Big Dipper.
- * The statement is separate from the profile: editing the profile never changes it, and the checkmark only ever sits
- * next to facts from the statement.
+ * The statement is separate from the profile: editing the profile never changes it. But the checkmark only shows
+ * while the profile matches the ID (owner, Dec 26: "this profile matches a government ID", and it fails if they
+ * change the profile later): the legal name, the date of birth and the name on the public page.
  */
 import { ctx } from './ctx.js';
 import { canonicalUrl, getNode } from './node.js';
 import { verify } from './crypto.js';
 import { audit, ownerActor, systemActor } from './audit.js';
 import { bigDipperDescriptor, callBigDipper, hostedByBigDipper } from './offsite.js';
+import { profileLines, publicName } from './profile.js';
+import { plainData, recordsOf } from './domains/records.js';
+import type { PublicProfileDoc } from './federation.js';
 
 export type IdentityStatement = {
   type: 'bigdipper.identity'; version: 1; id: string; issuer: string; issuerAddress: string; subject: string;
@@ -33,6 +37,44 @@ export type VerificationState = {
 export const FACT_LABELS: Record<string, string> = {
   person: 'A real person', legalName: 'Legal name', birthDate: 'Date of birth', over18: 'Over 18', over21: 'Over 21', documentCountry: 'ID issued by',
 };
+
+/**
+ * Names compare the way people write them: capitals, accents, punctuation and spacing don't count, and a missing
+ * middle name is fine ("Ana Lopez" matches "ANA MARÍA LÓPEZ"). Anything else is a mismatch, nicknames included.
+ * The "Check it yourself" page applies the same rule in the visitor's browser.
+ */
+export const nameWords = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean);
+export function namesMatch(profile: string, onId: string) {
+  const p = nameWords(profile), d = nameWords(onId);
+  if (!p.length || !d.length || p[0] !== d[0] || p.at(-1) !== d.at(-1)) return false;
+  let i = 0;
+  for (const w of d) if (w === p[i]) i++;
+  return i === p.length;
+}
+
+export type MatchLine = { key: 'legalName' | 'birthDate' | 'publicName'; label: string; profile: string | null; onId: string; ok: boolean; fix: string };
+
+/**
+ * Does the profile still match the ID? Worked out every time, from the records, so changing the profile changes
+ * the answer at once. Nothing missing counts as a match: no legal name in the profile means nothing was matched.
+ */
+export async function profileMatch(): Promise<{ ok: boolean; lines: MatchLine[] } | null> {
+  const v = (await getNode()).verification;
+  const d = v?.disclosures;
+  if (!v?.statement || !d?.legalName || !d?.birthDate) return null;
+  const idName = String(d.legalName.value ?? ''), idBirth = String(d.birthDate.value ?? '');
+  const legal = (await profileLines()).find((l) => l.key === 'legal_name')?.value ?? null;
+  const [b] = await recordsOf('birth');
+  const born = b ? String(plainData(b).date ?? '') || null : null;
+  const pp = await ctx.store.get<PublicProfileDoc>('publicProfile', 'public');
+  const shown = (await publicName(pp ?? null)) || null;
+  const lines: MatchLine[] = [
+    { key: 'legalName', label: 'Legal name', profile: legal, onId: idName, ok: !!legal && namesMatch(legal, idName), fix: '/admin/life/names' },
+    { key: 'birthDate', label: 'Date of birth', profile: born, onId: idBirth, ok: born === idBirth, fix: '/admin/life/birth' },
+    { key: 'publicName', label: 'Name on your public page', profile: shown, onId: idName, ok: !!shown && namesMatch(shown, idName), fix: '/admin/public' },
+  ];
+  return { ok: lines.every((l) => l.ok), lines };
+}
 
 const save = async (patch: Partial<VerificationState>) => {
   const n = await getNode();
@@ -105,5 +147,6 @@ export async function verificationStatus() {
       renewalOverdue: Date.parse(s.renewalDue) < Date.now(),
       facts: Object.keys(FACT_LABELS).filter((f) => cur.disclosures?.[f]).map((f) => ({ key: f, label: FACT_LABELS[f], value: cur.disclosures![f].value })),
     } : null,
+    match: s ? await profileMatch() : null,
   };
 }
