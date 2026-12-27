@@ -12,6 +12,7 @@ import { ctx } from './ctx.js';
 import { canonicalUrl, getNode } from './node.js';
 import { verify } from './crypto.js';
 import { audit, ownerActor, systemActor } from './audit.js';
+import { bad } from './auth.js';
 import { bigDipperDescriptor, callBigDipper, hostedByBigDipper } from './offsite.js';
 import { profileLines, publicName } from './profile.js';
 import { plainData, recordsOf } from './domains/records.js';
@@ -107,11 +108,25 @@ export async function refreshVerification() {
   await save({ remote, unavailable: null, checkedAt: new Date().toISOString() });
 }
 
-/** Start a check: Big Dipper makes a session and gives back the checking service's page. */
+/** What the ID will be matched against: the profile's current legal name and full birth date. */
+export async function profileForCheck() {
+  const legalName = (await profileLines()).find((l) => l.key === 'legal_name')?.value ?? '';
+  const [b] = await recordsOf('birth');
+  const birthDate = b ? String(plainData(b).date ?? '') : '';
+  const missing = [...(nameWords(legalName).length ? [] : ['legal name']), ...(/^\d{4}-\d{2}-\d{2}$/.test(birthDate) ? [] : ['full date of birth'])];
+  return { legalName, birthDate, missing };
+}
+
+/**
+ * Start a check: Big Dipper makes a session and gives back the checking service's page. The profile's legal name and
+ * birth date go with it: if the ID doesn't say the same, Big Dipper signs nothing (owner, Dec 26).
+ */
 export async function startVerification(sameDevice: boolean): Promise<{ url: string }> {
+  const p = await profileForCheck();
+  if (p.missing.length) throw bad('profile_needed', `Add your ${p.missing.join(' and ')} to your profile first: your ID has to match them.`);
   // On one device, the checking service sends them back here; from a scanned code, the phone says "go back".
   const returnTo = sameDevice ? `${canonicalUrl(await getNode())}/admin/settings/hosting?verify=back` : null;
-  const r = await callBigDipper<{ url: string }>('verify.start', { returnTo });
+  const r = await callBigDipper<{ url: string }>('verify.start', { returnTo, expect: { legalName: p.legalName, birthDate: p.birthDate } });
   await save({ startedAt: new Date().toISOString(), remote: { ...((await getNode()).verification?.remote ?? emptyRemote()), state: 'checking', reason: null } });
   return r;
 }
@@ -148,5 +163,7 @@ export async function verificationStatus() {
       facts: Object.keys(FACT_LABELS).filter((f) => cur.disclosures?.[f]).map((f) => ({ key: f, label: FACT_LABELS[f], value: cur.disclosures![f].value })),
     } : null,
     match: s ? await profileMatch() : null,
+    // Before a check: what the profile still needs, since the ID is matched against it.
+    profileNeeds: s ? [] : (await profileForCheck()).missing,
   };
 }

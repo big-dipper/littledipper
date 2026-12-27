@@ -12,6 +12,7 @@ type Status = {
   available: boolean; why?: string; planStarted?: boolean;
   remote?: { state: string; reason: string | null; checkedAt: string | null; canStart: boolean; retryLeft: boolean; renewalDue: string | null };
   statement?: { id: string; issuedAt: string; renewalDue: string; checkedBy: string; status: string; renewalOverdue: boolean; facts: Fact[] } | null;
+  profileNeeds?: string[];
   match?: { ok: boolean; lines: { key: string; label: string; profile: string | null; onId: string; ok: boolean; fix: string }[] } | null;
 };
 
@@ -128,7 +129,12 @@ export function VerifyIdentity() {
     <div style={{ fontSize: 14, maxWidth: 640 }}>{body}</div>
     {r.state === 'declined' && r.retryLeft && <div style={{ fontSize: 14, maxWidth: 640 }}>You can try once more for free. Good light and the whole ID in the photo help.</div>}
     {checking && !handoff && <button className="btn btn-secondary" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={start}>{onPhone() ? 'Continue the check' : 'Show the code again'}</button>}
-    {!checking && r.canStart && r.state !== 'review' && (
+    {!checking && r.canStart && r.state !== 'review' && !!s.profileNeeds?.length && (
+      <div style={{ fontSize: 14, maxWidth: 640, padding: '10px 12px', borderRadius: 12, background: 'var(--color-accent-100)' }}>
+        First add your {s.profileNeeds.join(' and ')} to your profile, exactly as your ID shows them. The check matches your ID against your profile. <Link to={s.profileNeeds.includes('legal name') ? '/admin/life/names' : '/admin/life/birth'}>Add it</Link>
+      </div>
+    )}
+    {!checking && r.canStart && r.state !== 'review' && !s.profileNeeds?.length && (
       <button className="btn btn-primary" style={{ alignSelf: 'flex-start' }} onClick={() => setReading(true)}>{r.state === 'none' || r.state === 'abandoned' ? 'Verify my identity' : 'Try again'}</button>
     )}
     {reading && <Disclose consent={consent} setConsent={setConsent} busy={busy} onStart={start} onClose={() => setReading(false)} />}
@@ -173,9 +179,10 @@ function Disclose({ consent, setConsent, busy, onStart, onClose }: { consent: bo
     </>}>
       <div style={{ display: 'grid', gap: 12, fontSize: 14 }}>
         {row('What’s checked', 'Your government ID, and a selfie to show it’s really you holding it. It takes about two minutes.')}
+        {row('What has to match', 'Your ID has to show the same legal name and date of birth as your profile. A missing middle name is fine; a nickname isn’t. If they don’t match, nothing is signed.')}
         {row('Who checks it', 'Didit, an ID checking company. You go to Didit’s own page for the photos: they never pass through your Little Dipper or Big Dipper.')}
         {row('What Didit keeps', 'Nothing, once the result is in. We delete the check at Didit right away, which deletes the photos, the selfie, the face scan and what was read from your ID.')}
-        {row('What Big Dipper keeps', 'The statement’s dates and whether it still stands, and a scrambled code made from your ID number, so one ID can only verify one Little Dipper. No name, no birth date, no photos.')}
+        {row('What Big Dipper keeps', 'Your profile’s legal name and date of birth, only until the result is in, to match them to your ID. After that: the statement’s dates and whether it still stands, and a scrambled code made from your ID number, so one ID can only verify one Little Dipper. No name, no birth date, no photos.')}
         {row('What your Little Dipper keeps', 'The signed statement: a real person, your legal name, date of birth, over 18 and over 21, and the country of your ID.')}
         {row('Who sees it', 'Only who you choose, one fact at a time. You can show “over 21” without your name.')}
         {row('Price', 'Included with hosting: one check a year, and one free retry if a check doesn’t go through.')}
