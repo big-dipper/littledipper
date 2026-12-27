@@ -4,7 +4,7 @@
  */
 import type { FastifyInstance } from 'fastify';
 import { bad, requireSession } from '../auth.js';
-import { refreshVerification, removeVerification, startVerification, verificationStatus } from '../verification.js';
+import { confirmVerificationPayment, refreshVerification, removeVerification, startVerification, verificationCheckout, verificationStatus } from '../verification.js';
 
 export default async function verificationRoutes(app: FastifyInstance) {
   const owner = async (req: Parameters<typeof requireSession>[0]) => {
@@ -23,6 +23,19 @@ export default async function verificationRoutes(app: FastifyInstance) {
   app.post('/api/node/verification/start', async (req) => {
     await owner(req);
     return startVerification((req.body as { sameDevice?: boolean } | null)?.sameDevice === true);
+  });
+
+  /** Nodes Big Dipper doesn't host: a link to Stripe's page to pay for one check. */
+  app.post('/api/node/verification/checkout', async (req) => {
+    await owner(req);
+    return verificationCheckout();
+  });
+
+  /** Back from paying: { session }. Big Dipper asks Stripe whether it's paid; answers with the new status. */
+  app.post('/api/node/verification/confirm', async (req) => {
+    await owner(req);
+    const paid = await confirmVerificationPayment(String((req.body as { session?: string } | null)?.session ?? ''));
+    return { paid, ...(await verificationStatus()) };
   });
 
   /** Ask Big Dipper again now (the page does this while a check is under way). */

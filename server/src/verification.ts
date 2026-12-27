@@ -7,13 +7,18 @@
  * The statement is separate from the profile: editing the profile never changes it. But the checkmark only shows
  * while the profile matches the ID (owner, Dec 26: "this profile matches a government ID", and it fails if they
  * change the profile later): the legal name, the date of birth and the name on the public page.
+ *
+ * For any node connected to Big Dipper, hosted or not (owner, Dec 27). Hosted nodes have it included; others pay per
+ * check on Stripe's own page first. Big Dipper decides which, and the price.
  */
 import { ctx } from './ctx.js';
 import { canonicalUrl, getNode } from './node.js';
 import { verify } from './crypto.js';
 import { audit, ownerActor, systemActor } from './audit.js';
 import { bad } from './auth.js';
+import { config } from './config.js';
 import { bigDipperDescriptor, callBigDipper, hostedByBigDipper } from './offsite.js';
+import type { LinkDoc } from './federation.js';
 import { profileLines, publicName } from './profile.js';
 import { plainData, recordsOf } from './domains/records.js';
 import type { PublicProfileDoc } from './federation.js';
@@ -27,7 +32,7 @@ export type Disclosures = Record<string, { salt: string; value: unknown }>;
 type Remote = {
   state: 'none' | 'checking' | 'verified' | 'declined' | 'review' | 'abandoned' | 'duplicate' | 'failed';
   reason: string | null; checkedAt: string | null; statementId: string | null; issuedAt: string | null; renewalDue: string | null;
-  canStart: boolean; retryLeft: boolean; eligible?: boolean; notEligible?: string | null; pending?: { statement: IdentityStatement; signature: string; disclosures: Disclosures };
+  canStart: boolean; retryLeft: boolean; needsPayment?: boolean; plan?: 'included' | 'pay'; price?: string; eligible?: boolean; notEligible?: string | null; pending?: { statement: IdentityStatement; signature: string; disclosures: Disclosures };
 };
 export type VerificationState = {
   statement?: IdentityStatement | null; signature?: string | null; disclosures?: Disclosures | null;
@@ -82,9 +87,20 @@ const save = async (patch: Partial<VerificationState>) => {
   await ctx.store.update('nodes', n._id, { verification: { ...(n.verification ?? {}), ...patch } });
 };
 
+/** Where the card lives. */
+export const VERIFY_PAGE = '/admin/settings/identity';
+
+/** Big Dipper is one of the owner's contacts (or hosts this node): the only way verification is offered. */
+export async function bigDipperConnected() {
+  if (hostedByBigDipper()) return true;
+  const url = config.bigDipperUrl;
+  if (!url) return false;
+  return (await ctx.store.find<LinkDoc>('nodeLinks', {})).some((l) => l.peerUrl.replace(/\/+$/, '') === url && l.status === 'active');
+}
+
 /** Ask Big Dipper where things stand, and collect a new statement if one is waiting. */
 export async function refreshVerification() {
-  if (!hostedByBigDipper()) return;
+  if (!(await bigDipperConnected())) return;
   let r: Remote;
   try {
     r = await callBigDipper<Remote>('verify.status', {});
@@ -125,10 +141,22 @@ export async function startVerification(sameDevice: boolean): Promise<{ url: str
   const p = await profileForCheck();
   if (p.missing.length) throw bad('profile_needed', `Add your ${p.missing.join(' and ')} to your profile first: your ID has to match them.`);
   // On one device, the checking service sends them back here; from a scanned code, the phone says "go back".
-  const returnTo = sameDevice ? `${canonicalUrl(await getNode())}/admin/settings/hosting?verify=back` : null;
+  const returnTo = sameDevice ? `${canonicalUrl(await getNode())}${VERIFY_PAGE}?verify=back` : null;
   const r = await callBigDipper<{ url: string }>('verify.start', { returnTo, expect: { legalName: p.legalName, birthDate: p.birthDate } });
   await save({ startedAt: new Date().toISOString(), remote: { ...((await getNode()).verification?.remote ?? emptyRemote()), state: 'checking', reason: null } });
   return r;
+}
+
+/** A node Big Dipper doesn't host pays for a check first, on Stripe's own page, then comes back here. */
+export async function verificationCheckout() {
+  return callBigDipper<{ url: string }>('verify.checkout', { returnUrl: `${canonicalUrl(await getNode())}${VERIFY_PAGE}` });
+}
+
+/** Back from Stripe: Big Dipper checks with Stripe itself, then we look again. */
+export async function confirmVerificationPayment(sessionId: string) {
+  const { paid } = await callBigDipper<{ paid: boolean }>('verify.confirm', { sessionId });
+  await refreshVerification().catch(() => {});
+  return paid;
 }
 
 /** Remove it: the statement is withdrawn at Big Dipper and forgotten here. */
@@ -143,8 +171,9 @@ const emptyRemote = (): Omit<Remote, 'pending'> => ({ state: 'none', reason: nul
 
 /** What Settings shows. Refreshes from Big Dipper when a check is under way, or twice a day. */
 export async function verificationStatus() {
-  if (!hostedByBigDipper()) return { available: false as const, why: 'not_hosted' };
   let n = await getNode();
+  // Not connected: nothing to offer, unless they're already verified (they can still see and remove it).
+  if (!n.verification?.statement && !(await bigDipperConnected())) return { available: false as const, why: config.bigDipperUrl ? 'not_connected' : 'off' };
   const v = n.verification ?? {};
   const checking = v.remote?.state === 'checking' || v.remote?.state === 'review';
   const stale = !v.checkedAt || Date.now() - Date.parse(v.checkedAt) > (checking ? 4000 : 12 * 3600_000);

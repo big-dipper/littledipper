@@ -3792,6 +3792,46 @@
         }
       }
     },
+    "/api/node/verification/checkout": {
+      "post": {
+        "tags": [
+          "Node"
+        ],
+        "operationId": "postApiNodeVerificationCheckout",
+        "summary": "Nodes Big Dipper doesn’t host",
+        "description": "Nodes Big Dipper doesn’t host: a link to Stripe’s page to pay for one identity check (remote.needsPayment and remote.price say whether, and how much). Stripe sends the owner back with ?verify=paid&session=….\n\n**Who:** The owner, signed in (passkey session).",
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
+    "/api/node/verification/confirm": {
+      "post": {
+        "tags": [
+          "Node"
+        ],
+        "operationId": "postApiNodeVerificationConfirm",
+        "summary": "Back from paying",
+        "description": "Back from paying: { session }. Big Dipper asks Stripe whether it’s paid; answers { paid } and the new status.\n\n**Who:** The owner, signed in (passkey session).",
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
     "/api/node/verification/refresh": {
       "post": {
         "tags": [

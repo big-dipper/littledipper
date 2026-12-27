@@ -77,17 +77,15 @@ const SERVICES: {
   },
   {
     key: 'identity', title: 'ID verification', tagline: 'Prove who you are once, without handing over documents again',
-    forYou: ['Verify once, then reuse it whenever someone needs to know it’s really you', 'Every request to see your result comes to you first; nothing is shared without your yes'],
-    forOthers: ['Landlords, employers and businesses get a trusted answer: verified, and the current profile matches', 'They see only the claims they need, and never have to collect or store your ID documents'],
+    forYou: ['A checkmark on your profile that says it matches a government ID', 'Show one fact at a time: “a real person” or “over 21” without your name'],
+    forOthers: ['Businesses and people get an answer they can check themselves, against Big Dipper’s signature', 'They never have to collect or store your ID documents'],
     thingsToKnow: [
-      'You’ll show an ID document and a live selfie during the check. They’re deleted afterwards; Big Dipper keeps only the result and a fingerprint (a salted hash) of each checked value.',
-      'A result is only as fresh as its last re-check.',
-      'If someone took over your Little Dipper they could misuse your result. Tell Big Dipper and it can withdraw the result quickly.',
+      'You photograph your ID and take a selfie on the checking company’s own page. The photos are deleted as soon as the result is in.',
+      'Big Dipper keeps the statement’s dates and status, and a scrambled code made from your ID number so one ID verifies one Little Dipper. No name, no birth date, no photos.',
+      'The checkmark only shows while your profile matches your ID. Nothing renews or charges by itself.',
     ],
-    price: 'You pay once to verify, plus a smaller fee for each re-check. Prices are set when Big Dipper opens.',
-    settings: [
-      { key: 'identity.recheck', label: 'Re-checks', help: 'Keeps your result fresh, so people can rely on it.', options: [{ key: 'yearly', title: 'Every year', text: 'Recommended.' }, { key: 'biennial', title: 'Every two years', text: 'Fewer re-checks.' }, { key: 'manual', title: 'Only when I ask', text: 'Your result shows its age.' }], default: 'yearly' },
-    ],
+    price: 'Included with Big Dipper hosting. Otherwise a one-time fee for each check, shown before you pay, with one free retry.',
+    settings: [],
   },
 ];
 
@@ -105,6 +103,8 @@ const JOURNEY = [
 ];
 
 const SETTINGS = SERVICES.flatMap((s) => s.settings);
+/** Settings that no longer exist: an older app may still send them, so they're dropped, not refused. */
+const RETIRED = ['identity.recheck'];
 const DETECTED: Record<string, string> = { render: 'platform', railway: 'platform', fly: 'platform', docker: 'docker' };
 const detectedHosting = () => DETECTED[config.hosting.provider] ?? 'unsure';
 const norm = (u: string) => u.replace(/\/+$/, '');
@@ -128,6 +128,7 @@ function checkChoices(b: { services?: unknown; settings?: unknown }) {
   if (unknown) throw bad('invalid_value', `Unknown Big Dipper service ${unknown}`);
   const settings = defaults();
   for (const [k, v] of Object.entries((b.settings ?? {}) as Record<string, unknown>)) {
+    if (RETIRED.includes(k)) continue;
     const s = SETTINGS.find((x) => x.key === k);
     if (!s) throw bad('invalid_value', `Unknown Big Dipper setting ${k}`);
     if (!s.options.some((o) => o.key === String(v))) throw bad('invalid_value', `${s.label}: unknown option ${String(v)}`);
@@ -187,7 +188,8 @@ export default async function bigDipperRoutes(app: FastifyInstance) {
       /** The feedback button shows when you're connected, you chose Feedback, and Big Dipper offers it. */
       feedback: await feedbackReady(link, n),
       chosen: n.bigDipper?.services ?? [],
-      settings: { ...defaults(), ...(n.bigDipper?.settings ?? {}) },
+      // Only settings that still exist (a retired one would be sent back and refused).
+      settings: Object.fromEntries(Object.entries({ ...defaults(), ...(n.bigDipper?.settings ?? {}) }).filter(([k]) => SETTINGS.some((x) => x.key === k))),
       choseAt: n.bigDipper?.updatedAt ?? null,
       detectedHosting: { key: detectedHosting(), label: config.hosting.label },
       hostingNotes: Object.fromEntries(HOSTING.map((h) => [h.key, h.note])),

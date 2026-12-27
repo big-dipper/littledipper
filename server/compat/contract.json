@@ -186,6 +186,8 @@
     "POST /api/node/reset",
     "POST /api/node/transfer",
     "POST /api/node/update",
+    "POST /api/node/verification/checkout",
+    "POST /api/node/verification/confirm",
     "POST /api/node/verification/refresh",
     "POST /api/node/verification/remove",
     "POST /api/node/verification/start",

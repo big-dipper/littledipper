@@ -932,7 +932,7 @@ async function main() {
     await a.call('PUT', '/api/big-dipper', { services: ['upgrades'], settings: { 'upgrades.hosting': 'manual', 'upgrades.mode': 'all' } }, [400]);
     await a.call('PUT', '/api/big-dipper', { services: ['identity', 'upgrades'], settings: { 'upgrades.hosting': 'platform', 'upgrades.mode': 'all', 'identity.recheck': 'biennial' } });
     bdv = await a.call('GET', '/api/big-dipper');
-    ok(bdv.chosen.join() === 'identity,upgrades' && bdv.settings['upgrades.mode'] === 'all' && bdv.settings['identity.recheck'] === 'biennial', 'choices are saved; unknown services and options the hosting can’t do are refused');
+    ok(bdv.chosen.join() === 'identity,upgrades' && bdv.settings['upgrades.mode'] === 'all' && !('identity.recheck' in bdv.settings), 'choices are saved; unknown services and options the hosting can’t do are refused; a retired setting is dropped');
     await a.call('POST', '/api/big-dipper/connect', { services: [] }, [400]);
     await b.call('PUT', '/api/public-profile', { connectRequests: 'anyone' });
     const bdc = await a.call('POST', '/api/big-dipper/connect', { services: ['interface'] }, [202, 409]);

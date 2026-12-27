@@ -24,6 +24,8 @@ export const ENDPOINTS: Endpoint[] = ([
   ['Node', 'POST', '/api/node/email/confirm-done', 'session', 'The owner confirmed Gmail forwarding: Home stops showing it.'],
   ['Node', 'GET', '/api/node/verification', 'session', 'Verify my identity: where it stands, the verified facts from Big Dipper’s signed statement, and match: whether the profile’s legal name, birth date and public name still match the ID (the checkmark shows only while they do).'],
   ['Node', 'POST', '/api/node/verification/start', 'session', 'Start an identity check: { sameDevice } answers with the checking service’s own page (open it, or show it as a QR code).'],
+  ['Node', 'POST', '/api/node/verification/checkout', 'session', 'Nodes Big Dipper doesn’t host: a link to Stripe’s page to pay for one identity check (remote.needsPayment and remote.price say whether, and how much). Stripe sends the owner back with ?verify=paid&session=….'],
+  ['Node', 'POST', '/api/node/verification/confirm', 'session', 'Back from paying: { session }. Big Dipper asks Stripe whether it’s paid; answers { paid } and the new status.'],
   ['Node', 'POST', '/api/node/verification/refresh', 'session', 'Ask Big Dipper now, and collect a new signed statement if one is waiting.'],
   ['Node', 'POST', '/api/node/verification/remove', 'session', 'Remove the verification: Big Dipper shows the statement as withdrawn, and this node forgets it.'],
   ['Node', 'POST', '/api/node/billing/notice', 'session', 'The owner has read Big Dipper’s notice: { id }. Home stops showing it; a new notice shows again.'],

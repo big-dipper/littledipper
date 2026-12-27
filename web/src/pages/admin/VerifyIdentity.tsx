@@ -1,6 +1,8 @@
 /**
- * Verify my identity: a quiet, permanent card on Settings → Hosting (owner, Dec 23: optional, whenever they like, no
+ * Verify my identity: a quiet, permanent card on Settings → Identity (owner, Dec 23: optional, whenever they like, no
  * nagging). The plain disclosures come first; the ID photo and selfie happen on Didit's own page, on a phone.
+ * For any node connected to Big Dipper (owner, Dec 27): included with hosting, otherwise paid per check on Stripe's
+ * own page before it starts.
  */
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -10,7 +12,7 @@ import { Confirm, Dialog, QR, useAsync, useToast, type ConfirmCfg } from '../../
 type Fact = { key: string; label: string; value: unknown };
 type Status = {
   available: boolean; why?: string; planStarted?: boolean;
-  remote?: { state: string; reason: string | null; checkedAt: string | null; canStart: boolean; retryLeft: boolean; renewalDue: string | null };
+  remote?: { state: string; reason: string | null; checkedAt: string | null; canStart: boolean; retryLeft: boolean; renewalDue: string | null; needsPayment?: boolean; plan?: 'included' | 'pay'; price?: string; notEligible?: string | null };
   statement?: { id: string; issuedAt: string; renewalDue: string; checkedBy: string; status: string; renewalOverdue: boolean; facts: Fact[] } | null;
   profileNeeds?: string[];
   match?: { ok: boolean; lines: { key: string; label: string; profile: string | null; onId: string; ok: boolean; fix: string }[] } | null;
@@ -33,6 +35,21 @@ export function VerifyIdentity() {
   const [busy, setBusy] = useState(false);
   const back = params.get('verify') === 'back';
 
+  // Back from paying on Stripe's page: Big Dipper checks with Stripe, then the check can start.
+  useEffect(() => {
+    const v = params.get('verify');
+    if (v !== 'paid' && v !== 'cancelled') return;
+    const session = params.get('session');
+    setParams((p) => { p.delete('verify'); p.delete('session'); return p; }, { replace: true });
+    if (v === 'cancelled') { toast('Not paid. Nothing has changed.'); return; }
+    (async () => {
+      const r = await post<Status & { paid: boolean }>('/api/node/verification/confirm', { session }).catch(() => null);
+      if (r) setData(r);
+      if (r?.paid) { toast('Paid. Now the check itself.'); setReading(true); }
+      else toast('We couldn’t confirm the payment yet. Refresh in a minute.');
+    })();
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const checking = s?.remote?.state === 'checking' || back;
   // While a check is under way, ask every few seconds; the computer updates by itself when the phone finishes.
   useEffect(() => {
@@ -50,13 +67,29 @@ export function VerifyIdentity() {
     return () => clearInterval(t);
   }, [checking, handoff, back]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!s?.available) return null;
+  if (!s) return null;
+  if (!s.available) {
+    return (
+      <div className="card" style={{ padding: '24px 26px', gap: 12 }}>
+        <div className="card-kicker">Your identity</div>
+        <div className="card-title" style={{ fontSize: 20 }}>Verify your identity</div>
+        <div style={{ fontSize: 14, maxWidth: 640 }}>
+          {s.why === 'not_connected'
+            ? <>Big Dipper checks your government ID and a selfie, then signs a statement your Little Dipper keeps. You choose who sees it, one fact at a time. To start, <Link to="/admin/settings/big-dipper">add Big Dipper</Link>.</>
+            : 'Identity checks aren’t available on this Little Dipper.'}
+        </div>
+      </div>
+    );
+  }
   const r = s.remote!;
   const st = s.statement;
+  const pay = r.needsPayment ? (r.price || 'A small fee') : null;
 
   const start = async () => {
     setBusy(true);
     try {
+      // Not hosted: pay first, on Stripe's own page. It sends them back here.
+      if (pay) { const { url } = await post<{ url: string }>('/api/node/verification/checkout'); window.location.href = url; return; }
       const same = onPhone();
       const { url } = await post<{ url: string }>('/api/node/verification/start', { sameDevice: same });
       if (same) { window.location.href = url; return; }
@@ -101,7 +134,7 @@ export function VerifyIdentity() {
           onConfirm: async () => { setData(await post<Status>('/api/node/verification/remove')); setConfirm(null); toast('Verification removed'); },
         })}>Remove</button>
       </div>
-      {reading && <Disclose consent={consent} setConsent={setConsent} busy={busy} onStart={start} onClose={() => setReading(false)} />}
+      {reading && <Disclose consent={consent} setConsent={setConsent} busy={busy} onStart={start} onClose={() => setReading(false)} plan={r.plan} pay={pay} price={r.price} />}
       {confirm && <Confirm cfg={confirm} onClose={() => setConfirm(null)} />}
     </>);
   }
@@ -109,7 +142,7 @@ export function VerifyIdentity() {
   if (!s.planStarted) {
     return card(<>
       <div className="card-title" style={{ fontSize: 20 }}>Verify your identity</div>
-      <div style={{ fontSize: 14, maxWidth: 640 }}>You can verify your identity once your plan starts. It’s optional, and it’s included with hosting.</div>
+      <div style={{ fontSize: 14, maxWidth: 640 }}>{r.notEligible === 'plan_not_started' || !r.notEligible ? 'You can verify your identity once your plan starts. It’s optional, and it’s included with hosting.' : 'Identity checks aren’t open at Big Dipper just now. Try again later.'}</div>
     </>);
   }
 
@@ -127,7 +160,7 @@ export function VerifyIdentity() {
   return card(<>
     <div className="card-title" style={{ fontSize: 20 }}>{headline}</div>
     <div style={{ fontSize: 14, maxWidth: 640 }}>{body}</div>
-    {r.state === 'declined' && r.retryLeft && <div style={{ fontSize: 14, maxWidth: 640 }}>You can try once more for free. Good light and the whole ID in the photo help.</div>}
+    {r.state === 'declined' && r.retryLeft && !pay && <div style={{ fontSize: 14, maxWidth: 640 }}>You can try once more for free. Good light and the whole ID in the photo help.</div>}
     {checking && !handoff && <button className="btn btn-secondary" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={start}>{onPhone() ? 'Continue the check' : 'Show the code again'}</button>}
     {!checking && r.canStart && r.state !== 'review' && !!s.profileNeeds?.length && (
       <div style={{ fontSize: 14, maxWidth: 640, padding: '10px 12px', borderRadius: 12, background: 'var(--color-accent-100)' }}>
@@ -135,9 +168,9 @@ export function VerifyIdentity() {
       </div>
     )}
     {!checking && r.canStart && r.state !== 'review' && !s.profileNeeds?.length && (
-      <button className="btn btn-primary" style={{ alignSelf: 'flex-start' }} onClick={() => setReading(true)}>{r.state === 'none' || r.state === 'abandoned' ? 'Verify my identity' : 'Try again'}</button>
+      <button className="btn btn-primary" style={{ alignSelf: 'flex-start' }} onClick={() => setReading(true)}>{r.state === 'none' || r.state === 'abandoned' || pay ? 'Verify my identity' : 'Try again'}{pay ? ` · ${pay}` : ''}</button>
     )}
-    {reading && <Disclose consent={consent} setConsent={setConsent} busy={busy} onStart={start} onClose={() => setReading(false)} />}
+    {reading && <Disclose consent={consent} setConsent={setConsent} busy={busy} onStart={start} onClose={() => setReading(false)} plan={r.plan} pay={pay} price={r.price} />}
     {handoff && (
       <Dialog title="Continue on your phone" onClose={() => setHandoff(null)} width={460}>
         <div style={{ display: 'grid', gap: 14, justifyItems: 'center', textAlign: 'center' }}>
@@ -170,12 +203,12 @@ function Match({ m }: { m: Status['match'] }) {
 }
 
 /** Everything they should know before anything is collected. */
-function Disclose({ consent, setConsent, busy, onStart, onClose }: { consent: boolean; setConsent: (v: boolean) => void; busy: boolean; onStart: () => void; onClose: () => void }) {
+function Disclose({ consent, setConsent, busy, onStart, onClose, plan, pay, price }: { consent: boolean; setConsent: (v: boolean) => void; busy: boolean; onStart: () => void; onClose: () => void; plan?: 'included' | 'pay'; pay: string | null; price?: string }) {
   const row = (h: string, t: string) => <div><div style={{ fontWeight: 600 }}>{h}</div><div>{t}</div></div>;
   return (
     <Dialog title="Before you start" onClose={onClose} width={560} actions={<>
       <button className="btn btn-secondary" onClick={onClose}>Not now</button>
-      <button className="btn btn-primary" disabled={!consent || busy} onClick={onStart}>{busy ? 'Starting…' : 'Continue'}</button>
+      <button className="btn btn-primary" disabled={!consent || busy} onClick={onStart}>{busy ? (pay ? 'Opening Stripe…' : 'Starting…') : pay ? `Pay ${pay} and continue` : 'Continue'}</button>
     </>}>
       <div style={{ display: 'grid', gap: 12, fontSize: 14 }}>
         {row('What’s checked', 'Your government ID, and a selfie to show it’s really you holding it. It takes about two minutes.')}
@@ -185,13 +218,15 @@ function Disclose({ consent, setConsent, busy, onStart, onClose }: { consent: bo
         {row('What Big Dipper keeps', 'Your profile’s legal name and date of birth, only until the result is in, to match them to your ID. After that: the statement’s dates and whether it still stands, and a scrambled code made from your ID number, so one ID can only verify one Little Dipper. No name, no birth date, no photos.')}
         {row('What your Little Dipper keeps', 'The signed statement: a real person, your legal name, date of birth, over 18 and over 21, and the country of your ID.')}
         {row('Who sees it', 'Only who you choose, one fact at a time. You can show “over 21” without your name.')}
-        {row('Price', 'Included with hosting: one check a year, and one free retry if a check doesn’t go through.')}
+        {row('Price', plan === 'pay'
+          ? pay ? `${pay}, once, on Stripe’s secure page before the check starts. It includes one free retry if the check doesn’t go through.` : `Paid${price ? ` (${price})` : ''}. It includes one free retry if the check doesn’t go through.`
+          : 'Included with hosting, with one free retry if a check doesn’t go through.')}
         {row('Changing your mind', 'Stop partway whenever you like. Remove your verification later in this card.')}
         <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '10px 12px', borderRadius: 12, background: 'var(--color-accent-100)' }}>
           <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} style={{ marginTop: 3 }} />
           <span>I agree to Didit scanning my face to match it to my ID photo, for this check only.</span>
         </label>
-        <div className="text-muted" style={{ fontSize: 13 }}>You’re going to Didit’s page to photograph your ID, then you’ll come right back.</div>
+        <div className="text-muted" style={{ fontSize: 13 }}>{pay ? 'First you pay on Stripe’s page and come back here. Then you go to Didit’s page to photograph your ID.' : 'You’re going to Didit’s page to photograph your ID, then you’ll come right back.'}</div>
       </div>
     </Dialog>
   );

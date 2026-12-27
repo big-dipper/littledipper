@@ -11,8 +11,8 @@ import Apps from './Apps';
 import { AppearanceControls } from './Appearance';
 import { downloadBackup, useDeviceBackup } from '../../deviceBackup';
 
-type Tab = 'address' | 'hosting' | 'backups' | 'security' | 'appearance' | 'apps' | 'big-dipper';
-const TABS: [Tab, string][] = [['address', 'Address'], ['hosting', 'Hosting'], ['backups', 'Backups'], ['security', 'Security'], ['appearance', 'Appearance'], ['apps', 'Apps and access'], ['big-dipper', 'Big Dipper']];
+type Tab = 'address' | 'identity' | 'hosting' | 'backups' | 'security' | 'appearance' | 'apps' | 'big-dipper';
+const TABS: [Tab, string][] = [['address', 'Address'], ['identity', 'Identity'], ['hosting', 'Hosting'], ['backups', 'Backups'], ['security', 'Security'], ['appearance', 'Appearance'], ['apps', 'Apps and access'], ['big-dipper', 'Big Dipper']];
 
 const Step = ({ n, children }: { n: number; children: React.ReactNode }) => (
   <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', fontSize: 14 }}>
@@ -38,6 +38,7 @@ export default function Settings() {
       </div>
       <Pills value={tab} options={TABS} onChange={(k) => nav(`/admin/settings/${k}`)} style={{ margin: '16px 0 24px' }} size={13} />
       {tab === 'address' && <AddressTab />}
+      {tab === 'identity' && <div style={{ display: 'grid', gap: 18 }}><VerifyIdentity /></div>}
       {tab === 'hosting' && <HostingTab />}
       {tab === 'backups' && <BackupsTab />}
       {tab === 'security' && <SecurityTab />}
@@ -344,7 +345,6 @@ function HostingTab() {
     <div style={{ display: 'grid', gap: 18 }}>
       <YourPlan />
       <EmailIn />
-      <VerifyIdentity />
       <div className="card" style={{ padding: '22px 24px', gap: 10 }}>
         <div className="card-kicker">Hosting</div>
         {rows.map(([k, v]) => <div key={k} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '8px 0', borderBottom: '1px solid var(--color-divider)', fontSize: 14, flexWrap: 'wrap' }}><span className="text-muted">{k}</span><span>{v}</span></div>)}
