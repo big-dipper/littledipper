@@ -20,6 +20,7 @@ import { config } from './config.js';
 import { bigDipperDescriptor, callBigDipper, hostedByBigDipper } from './offsite.js';
 import type { LinkDoc } from './federation.js';
 import { profileLines, publicName } from './profile.js';
+import { countryName } from './countries.js';
 import { plainData, recordsOf } from './domains/records.js';
 import type { PublicProfileDoc } from './federation.js';
 
@@ -189,7 +190,7 @@ export async function verificationStatus() {
     statement: s ? {
       id: s.id, issuedAt: s.issuedAt, renewalDue: s.renewalDue, checkedBy: s.checked.by, status: s.status,
       renewalOverdue: Date.parse(s.renewalDue) < Date.now(),
-      facts: Object.keys(FACT_LABELS).filter((f) => cur.disclosures?.[f]).map((f) => ({ key: f, label: FACT_LABELS[f], value: cur.disclosures![f].value })),
+      facts: Object.keys(FACT_LABELS).filter((f) => cur.disclosures?.[f]).map((f) => ({ key: f, label: FACT_LABELS[f], value: f === 'documentCountry' ? countryName(cur.disclosures![f].value) : cur.disclosures![f].value })),
     } : null,
     match: s ? await profileMatch() : null,
     // Before a check: what the profile still needs, since the ID is matched against it.

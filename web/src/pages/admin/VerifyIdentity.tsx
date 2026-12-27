@@ -147,13 +147,11 @@ export function VerifyIdentity() {
   }
 
   const headline = checking ? 'Checking…'
-    : r.state === 'review' ? 'A person is looking at your check'
     : r.state === 'declined' ? 'Your check didn’t go through'
     : r.state === 'duplicate' ? 'This ID is verified elsewhere'
     : r.state === 'failed' ? 'We couldn’t finish your check'
     : 'Verify your identity';
   const body = checking ? 'Finish on your phone. This page updates by itself. You can also leave and come back: the result waits here.'
-    : r.state === 'review' ? 'The checking service is having a person look at it. That usually takes less than a day. The result will show here.'
     : r.state === 'none' || r.state === 'abandoned' ? 'Optional. Once you’re verified, you can show a business that you’re a real person, or over 21, without showing anything else.'
     : r.reason || '';
 
@@ -162,12 +160,12 @@ export function VerifyIdentity() {
     <div style={{ fontSize: 14, maxWidth: 640 }}>{body}</div>
     {r.state === 'declined' && r.retryLeft && !pay && <div style={{ fontSize: 14, maxWidth: 640 }}>You can try once more for free. Good light and the whole ID in the photo help.</div>}
     {checking && !handoff && <button className="btn btn-secondary" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={start}>{onPhone() ? 'Continue the check' : 'Show the code again'}</button>}
-    {!checking && r.canStart && r.state !== 'review' && !!s.profileNeeds?.length && (
+    {!checking && r.canStart && !!s.profileNeeds?.length && (
       <div style={{ fontSize: 14, maxWidth: 640, padding: '10px 12px', borderRadius: 12, background: 'var(--color-accent-100)' }}>
         First add your {s.profileNeeds.join(' and ')} to your profile, exactly as your ID shows them. The check matches your ID against your profile. <Link to={s.profileNeeds.includes('legal name') ? '/admin/life/names' : '/admin/life/birth'}>Add it</Link>
       </div>
     )}
-    {!checking && r.canStart && r.state !== 'review' && !s.profileNeeds?.length && (
+    {!checking && r.canStart && !s.profileNeeds?.length && (
       <button className="btn btn-primary" style={{ alignSelf: 'flex-start' }} onClick={() => setReading(true)}>{r.state === 'none' || r.state === 'abandoned' || pay ? 'Verify my identity' : 'Try again'}{pay ? ` · ${pay}` : ''}</button>
     )}
     {reading && <Disclose consent={consent} setConsent={setConsent} busy={busy} onStart={start} onClose={() => setReading(false)} plan={r.plan} pay={pay} price={r.price} />}
@@ -202,31 +200,64 @@ function Match({ m }: { m: Status['match'] }) {
   );
 }
 
-/** Everything they should know before anything is collected. */
+const ICONS: Record<string, React.ReactNode> = {
+  id: <><rect x="3" y="5" width="18" height="14" rx="2.5" /><circle cx="9" cy="11" r="2.2" /><path d="M5.8 16.2c.6-1.6 1.8-2.4 3.2-2.4s2.6.8 3.2 2.4M14.5 10h4M14.5 13.5h3" /></>,
+  kept: <><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z" /><path d="M8.8 12.2l2.2 2.2 4.2-4.4" /></>,
+  seen: <><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="2.8" /></>,
+};
+const Icon = ({ name }: { name: string }) => (
+  <span aria-hidden style={{ flex: '0 0 auto', width: 38, height: 38, borderRadius: 12, display: 'grid', placeItems: 'center', background: 'var(--color-accent-2-100)', color: 'var(--color-accent-2)' }}>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{ICONS[name]}</svg>
+  </span>
+);
+
+/**
+ * Everything they should know before anything is collected: three short points up front, the full detail one tap
+ * away, and the consent and price right by the button. Fits a laptop screen without scrolling.
+ */
 function Disclose({ consent, setConsent, busy, onStart, onClose, plan, pay, price }: { consent: boolean; setConsent: (v: boolean) => void; busy: boolean; onStart: () => void; onClose: () => void; plan?: 'included' | 'pay'; pay: string | null; price?: string }) {
-  const row = (h: string, t: string) => <div><div style={{ fontWeight: 600 }}>{h}</div><div>{t}</div></div>;
+  const [more, setMore] = useState(false);
+  const point = (icon: string, h: string, t: string) => (
+    <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
+      <Icon name={icon} />
+      <div><div style={{ fontWeight: 600, fontSize: 15 }}>{h}</div><div className="text-muted" style={{ fontSize: 14, lineHeight: 1.45 }}>{t}</div></div>
+    </div>
+  );
+  const detail = (h: string, t: string) => <div><span style={{ fontWeight: 600 }}>{h}.</span> {t}</div>;
+  const cost = plan === 'pay' ? (pay ? `${pay}, once` : `Paid${price ? ` (${price})` : ''}`) : 'Included with hosting';
   return (
-    <Dialog title="Before you start" onClose={onClose} width={560} actions={<>
+    <Dialog title="Verify your identity" onClose={onClose} width={520} actions={<>
       <button className="btn btn-secondary" onClick={onClose}>Not now</button>
       <button className="btn btn-primary" disabled={!consent || busy} onClick={onStart}>{busy ? (pay ? 'Opening Stripe…' : 'Starting…') : pay ? `Pay ${pay} and continue` : 'Continue'}</button>
     </>}>
-      <div style={{ display: 'grid', gap: 12, fontSize: 14 }}>
-        {row('What’s checked', 'Your government ID, and a selfie to show it’s really you holding it. It takes about two minutes.')}
-        {row('What has to match', 'Your ID has to show the same legal name and date of birth as your profile. A missing middle name is fine; a nickname isn’t. If they don’t match, nothing is signed.')}
-        {row('Who checks it', 'Didit, an ID checking company. You go to Didit’s own page for the photos: they never pass through your Little Dipper or Big Dipper.')}
-        {row('What Didit keeps', 'Nothing, once the result is in. We delete the check at Didit right away, which deletes the photos, the selfie, the face scan and what was read from your ID.')}
-        {row('What Big Dipper keeps', 'Your profile’s legal name and date of birth, only until the result is in, to match them to your ID. After that: the statement’s dates and whether it still stands, and a scrambled code made from your ID number, so one ID can only verify one Little Dipper. No name, no birth date, no photos.')}
-        {row('What your Little Dipper keeps', 'The signed statement: a real person, your legal name, date of birth, over 18 and over 21, and the country of your ID.')}
-        {row('Who sees it', 'Only who you choose, one fact at a time. You can show “over 21” without your name.')}
-        {row('Price', plan === 'pay'
-          ? pay ? `${pay}, once, on Stripe’s secure page before the check starts. It includes one free retry if the check doesn’t go through.` : `Paid${price ? ` (${price})` : ''}. It includes one free retry if the check doesn’t go through.`
-          : 'Included with hosting, with one free retry if a check doesn’t go through.')}
-        {row('Changing your mind', 'Stop partway whenever you like. Remove your verification later in this card.')}
-        <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', padding: '10px 12px', borderRadius: 12, background: 'var(--color-accent-100)' }}>
+      <div style={{ display: 'grid', gap: 18 }}>
+        <div style={{ fontSize: 15, lineHeight: 1.5 }}>About two minutes on your phone. Big Dipper signs a statement that you’re a real person, and you can show a checkmark on your profile that anyone can check.</div>
+        {point('id', 'Your ID and a selfie', 'Your ID must show the same legal name and birth date as your profile. If they don’t match, nothing is signed.')}
+        {point('kept', 'Photos deleted right away', 'They go only to Didit, our ID checking company, and are deleted once the result is in. Your Little Dipper keeps the signed statement.')}
+        {point('seen', 'You choose who sees it', 'One fact at a time. Show “over 21” without your name.')}
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: '12px 16px', borderRadius: 14, background: 'var(--color-accent-100)', fontSize: 14 }}>
+          <span><b>{cost}</b> <span className="text-muted">· one free retry</span></span>
+          <button className="btn btn-ghost" style={{ fontSize: 13, padding: '4px 10px' }} onClick={() => setMore(!more)} aria-expanded={more}>{more ? 'Hide details' : 'All the details'}</button>
+        </div>
+
+        {more && (
+          <div style={{ display: 'grid', gap: 10, fontSize: 13, lineHeight: 1.5, padding: '2px 2px 0' }}>
+            {detail('What’s checked', 'Your government ID, and a selfie to show it’s really you holding it. A missing middle name is fine; a nickname isn’t.')}
+            {detail('Who checks it', 'Didit, on its own page. The photos never pass through your Little Dipper or Big Dipper.')}
+            {detail('What Didit keeps', 'Nothing, once the result is in. We delete the check at Didit right away: the photos, the selfie, the face scan and what was read from your ID.')}
+            {detail('What Big Dipper keeps', 'Your profile’s legal name and date of birth only until the result is in. After that, the statement’s dates and whether it still stands, and a scrambled code made from your ID number so one ID verifies one Little Dipper. No name, no birth date, no photos.')}
+            {detail('What your Little Dipper keeps', 'The signed statement: a real person, your legal name, date of birth, over 18 and over 21, and the country of your ID.')}
+            {detail('Price', plan === 'pay' ? `${pay ? `${pay}, once, paid on Stripe’s secure page before the check starts` : 'Paid'}. It includes one free retry if the check doesn’t go through.` : 'Included with hosting, with one free retry if a check doesn’t go through.')}
+            {detail('Changing your mind', 'Stop partway whenever you like, and remove your verification later on this tab.')}
+          </div>
+        )}
+
+        <label style={{ display: 'flex', gap: 10, alignItems: 'flex-start', fontSize: 14, cursor: 'pointer' }}>
           <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} style={{ marginTop: 3 }} />
           <span>I agree to Didit scanning my face to match it to my ID photo, for this check only.</span>
         </label>
-        <div className="text-muted" style={{ fontSize: 13 }}>{pay ? 'First you pay on Stripe’s page and come back here. Then you go to Didit’s page to photograph your ID.' : 'You’re going to Didit’s page to photograph your ID, then you’ll come right back.'}</div>
+        <div className="text-muted" style={{ fontSize: 12.5 }}>{pay ? 'Next: pay on Stripe’s page, come back here, then photograph your ID on Didit’s page.' : 'Next: Didit’s page, to photograph your ID. Then you come right back.'}</div>
       </div>
     </Dialog>
   );

@@ -12,6 +12,8 @@ import type { FileDoc } from './files.js';
 import { displayPhone } from './methods.js';
 import { FACT_LABELS, profileMatch } from './verification.js';
 import { canonicalUrl, getNode } from './node.js';
+import { config } from './config.js';
+import { countryName } from './countries.js';
 import { displayValue, getDomain, isCurrent, partSens, plainData, recordsOf, renderTitle, sortRecords, type DomainDef, type PartDef } from './domains/records.js';
 
 export type PublicSection =
@@ -156,15 +158,23 @@ export async function identityShown(s: Extract<PublicSection, { type: 'identity'
   return { n, statement: v.statement, signature: v.signature, facts, disclosures: Object.fromEntries(facts.map((f) => [f, v.disclosures![f]])) };
 }
 
+/**
+ * Where "Check it yourself" goes: Big Dipper's own checker on thebigdipper.org, which has Big Dipper's keys built in,
+ * for statements from Big Dipper itself; otherwise the issuer's own check page. LD_VERIFY_CHECK_URL overrides it.
+ */
+const BD_DEFAULT = 'https://big-dipper-service.onrender.com';
+const checkPage = (issuer: string) => process.env.LD_VERIFY_CHECK_URL?.replace(/\/+$/, '') || (issuer === BD_DEFAULT && config.bigDipperUrl === BD_DEFAULT ? 'https://thebigdipper.org/check' : `${issuer}/verify/check`);
+
 async function identityView(s: Extract<PublicSection, { type: 'identity' }>) {
   const x = await identityShown(s);
   if (!x) return null;
   return {
     type: 'identity' as const,
-    facts: x.facts.map((f) => ({ key: f, label: FACT_LABELS[f], value: x.disclosures[f].value as string | boolean })),
+    // Shown as people read it ("Brazil", not "BRA"). The proof at /public/identity keeps the signed value.
+    facts: x.facts.map((f) => ({ key: f, label: FACT_LABELS[f], value: (f === 'documentCountry' ? countryName(x.disclosures[f].value) : x.disclosures[f].value) as string | boolean })),
     issuedAt: x.statement.issuedAt, renewalDue: x.statement.renewalDue, checkedBy: x.statement.checked.by,
     // The node's address goes after #, so Big Dipper's server never learns which profile someone is checking.
-    checkUrl: `${x.statement.issuerAddress}/verify/check#node=${encodeURIComponent(canonicalUrl(x.n))}`,
+    checkUrl: `${checkPage(x.statement.issuerAddress)}#node=${encodeURIComponent(canonicalUrl(x.n))}`,
   };
 }
 
