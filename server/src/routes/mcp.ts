@@ -305,7 +305,7 @@ export const TOOLS: Tool[] = [
   },
   {
     name: 'get_agent_link', title: 'Vouch for a message (agent ID)',
-    description: 'The line to put at the end of a message, email or form you write for the owner to someone else, e.g. "✓ Jane Rivera · verified agent ID · jane.mylittledipper.org/a/k3J9x2". The recipient opens it to check that a real, verified person sent you, and what for. The purpose must be one you may do (whoami: agent.mayDo); otherwise the answer is needs_ok with a link for the owner.',
+    description: 'The line to put at the end of a message, email or form you write for the owner to someone else, e.g. "✓ Verified: an AI assistant acting for Jane Rivera · Check it: https://jane.mylittledipper.org/a/k3J9x2". The recipient opens it to check that a real, verified person sent you, and what for. The purpose must be one you may do (whoami: agent.mayDo); otherwise the answer is needs_ok with a link for the owner.',
     inputSchema: obj({
       recipient: str('Who the message is for, as you\'d name them: a business, a person or a website, e.g. "Acme Wines".'),
       purpose: { type: 'string', enum: PURPOSES.map((p) => p.id), description: 'What the message is for.' },

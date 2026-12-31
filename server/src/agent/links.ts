@@ -46,7 +46,8 @@ export async function linkLine(l: AgentLinkDoc) {
   // The full address, https:// and all, so every email app makes it a link.
   const url = await shortUrl(l._id);
   const who = shown.name ?? 'The owner';
-  return shown.nameVerified ? `✓ ${who} · verified agent ID · ${url}` : `${who} · agent ID, not verified · ${url}`;
+  // Plain words for someone who's never heard of agent IDs (owner, Dec 31): who's acting, for whom, and where to check.
+  return shown.nameVerified ? `✓ Verified: an AI assistant acting for ${who} · Check it: ${url}` : `An AI assistant acting for ${who} (name not verified) · Check it: ${url}`;
 }
 
 /**

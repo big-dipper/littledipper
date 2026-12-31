@@ -135,7 +135,7 @@ async function main() {
     await okWith(first.out.okId, 'add');
     ok((await owner.call('GET', `/api/parties/${party.id}/agent`)).purposes.includes('ask-questions'), '“Add to permissions” adds the purpose');
     const link = await mcp('get_agent_link', ask);
-    ok(!link.isError && link.out.line.includes('agent ID, not verified · http') && link.out.line.startsWith('Jane Rivera'), `the line to paste: ${link.out.line}`);
+    ok(!link.isError && link.out.line.startsWith('An AI assistant acting for Jane Rivera (name not verified) · Check it: http'), `the line to paste: ${link.out.line}`);
     const short = await fetch(link.out.url, { redirect: 'manual' });
     ok(short.status === 302 && String(short.headers.get('location')).includes('#agent='), 'the short link opens Big Dipper’s check page');
     const challenge = crypto.randomBytes(16).toString('base64url');
