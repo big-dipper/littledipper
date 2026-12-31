@@ -28,21 +28,19 @@ export default function AgentPanel({ c }: { c: PartyDetail }) {
     get<Policy>(`/api/parties/${c.id}/agent`), get<Catalog>('/api/agent/catalog'), get<{ items: LinkRow[] }>(`/api/agent/links?party=${c.id}`),
   ]), [c.id]);
   const [open, setOpen] = useState(false);
-  const [adding, setAdding] = useState(false);
   if (!data) return null;
   const [p, cat, links] = data;
   const name = c.name.replace(/ \(in Little Dipper\)$/, '');
   const save = async (body: Partial<Policy>, msg = 'Saved') => { if (await run(() => put(`/api/parties/${c.id}/agent`, body), msg)) reload(); };
   const mine = cat.purposes.filter((x) => p.purposes.includes(x.id));
-  const others = cat.purposes.filter((x) => !p.purposes.includes(x.id));
   const sees = cat.facts.filter((f) => p.facts[f.key] !== 'off' && f.key !== 'name');
   const who = `${p.identity.name ?? 'Your name'}${p.identity.nameVerified ? ' ✓ Verified' : ' (not verified)'}`;
 
   const sentence = p.paused
-    ? `Paused. ${name} can’t do anything for you out in the world until you turn it back on.`
+    ? `Paused. ${name} can’t act for you until you turn it back on.`
     : mine.length
-      ? `${name} can ${listed(mine.map((x) => x.label.toLowerCase()))} for you, and asks you first for anything else. Sites see ${who}.`
-      : `${name} asks you before doing anything for you out in the world. Sites see ${who}.`;
+      ? `${name} can ${listed(mine.map((x) => x.label.toLowerCase()))} for you. Anything else, it asks first.`
+      : `${name} asks you before doing anything for you out in the world.`;
 
   return (
     <section className="card" style={{ padding: '20px 22px', gap: 14 }}>
@@ -61,39 +59,32 @@ export default function AgentPanel({ c }: { c: PartyDetail }) {
           <div style={{ display: 'grid', gap: 8 }}>
             <div style={{ fontWeight: 600, fontSize: 14 }}>It may</div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {mine.map((x) => (
-                <span key={x.id} className="tag tag-accent" title={x.text} style={{ display: 'inline-flex', gap: 6, alignItems: 'center', padding: '6px 12px', fontSize: 13.5 }}>
-                  {x.label}
-                  <button aria-label={`Remove ${x.label}`} className="btn-link" disabled={busy} onClick={() => save({ purposes: p.purposes.filter((y) => y !== x.id) }, 'Removed')} style={{ border: 0, background: 'none', cursor: 'pointer', padding: 0, fontSize: 15, lineHeight: 1 }}>×</button>
-                </span>
-              ))}
-              {others.length > 0 && <button className="tag" onClick={() => setAdding(!adding)} style={{ padding: '6px 12px', fontSize: 13.5, cursor: 'pointer', border: '1px dashed var(--color-divider)', background: 'none' }}>+ Add</button>}
-            </div>
-            {adding && (
-              <div style={{ display: 'grid', gap: 6 }}>
-                {others.map((x) => (
-                  <button key={x.id} className="btn btn-secondary" disabled={busy} style={{ justifyContent: 'flex-start', textAlign: 'left', display: 'grid', gap: 2 }}
-                    onClick={async () => { await save({ purposes: [...p.purposes, x.id] }, `Added ${x.label}`); setAdding(false); }}>
-                    <span style={{ fontWeight: 600 }}>{x.label}</span>
-                    <span className="text-muted" style={{ fontSize: 12.5, fontWeight: 400 }}>{x.text}</span>
+              {cat.purposes.map((x) => {
+                const on = p.purposes.includes(x.id);
+                return (
+                  <button key={x.id} title={x.text} aria-pressed={on} disabled={busy}
+                    onClick={() => save({ purposes: on ? p.purposes.filter((y) => y !== x.id) : [...p.purposes, x.id] }, on ? `${x.label} off` : `${x.label} on`)}
+                    style={{ font: 'inherit', fontSize: 13.5, padding: '6px 12px', borderRadius: 999, cursor: 'pointer',
+                      border: `1px solid ${on ? 'var(--color-accent)' : 'var(--color-divider)'}`, background: on ? 'var(--color-accent-100)' : 'transparent', color: 'inherit' }}>
+                    {on ? '✓ ' : ''}{x.label}
                   </button>
-                ))}
-              </div>
-            )}
-            {mine.some((x) => x.checkingSitesOnly) && <div className="text-muted" style={{ fontSize: 12.5 }}>Free accounts only on sites that check agent IDs. Anywhere else, it asks you.</div>}
+                );
+              })}
+            </div>
+            {mine.some((x) => x.checkingSitesOnly) && <div className="text-muted" style={{ fontSize: 12.5 }}>Free accounts only on sites that check agent IDs.</div>}
           </div>
 
           <div style={{ borderRadius: 16, background: 'var(--color-neutral-100)', border: '1px solid var(--color-divider)', padding: '14px 16px', display: 'grid', gap: 6 }}>
             <div style={{ fontWeight: 600, fontSize: 14 }}>Always asks you first</div>
             <ol style={{ margin: 0, paddingLeft: 20, display: 'grid', gap: 3, fontSize: 13.5 }}>
-              {cat.exceptions.map((e) => <li key={e.id}>{e.label}{e.onceOnly ? '' : '. You can allow it once or add it to the permissions'}</li>)}
+              {cat.exceptions.map((e) => <li key={e.id}>{e.label}</li>)}
             </ol>
-            <div className="text-muted" style={{ fontSize: 12.5 }}>You answer on your Little Dipper with your passkey.</div>
+            <div className="text-muted" style={{ fontSize: 12.5 }}>You answer with your passkey.</div>
           </div>
 
           <div style={{ display: 'grid', gap: 8 }}>
-            <div style={{ fontWeight: 600, fontSize: 14 }}>Agent ID: what sites and people see</div>
-            {!p.identity.verified && <div className="text-muted" style={{ fontSize: 13 }}>Your identity isn’t verified, so they see your name marked “not verified” and nothing else. <a href="/admin/settings/identity">Verify my identity</a></div>}
+            <div style={{ fontWeight: 600, fontSize: 14 }}>What sites see</div>
+            {!p.identity.verified && <div className="text-muted" style={{ fontSize: 13 }}>Not verified yet, so sites see only your name. <a href="/admin/settings/identity">Verify</a></div>}
             {cat.facts.map((f) => {
               const verifiedRow = p.identity.verified;
               const value = f.key === 'name' ? (p.identity.name ?? '—') : null;
@@ -101,7 +92,7 @@ export default function AgentPanel({ c }: { c: PartyDetail }) {
                 <div key={f.key} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: 10, alignItems: 'center', padding: '6px 0', borderTop: '1px solid var(--color-divider)' }}>
                   <div style={{ display: 'grid', gap: 1 }}>
                     <span style={{ fontSize: 14 }}>{f.label}{value ? `: ${value}` : ''}</span>
-                    <span className="text-muted" style={{ fontSize: 12 }}>{f.key === 'name' ? (p.identity.nameVerified ? '✓ Matches your ID' : 'Not verified') : verifiedRow ? '✓ Verified' : 'Not verified: not shown'}</span>
+                    {(f.key === 'name' || verifiedRow) && <span className="text-muted" style={{ fontSize: 12 }}>{f.key === 'name' ? (p.identity.nameVerified ? '✓ Matches your ID' : 'Not verified') : '✓ Verified'}</span>}
                   </div>
                   <select className="input" aria-label={f.label} value={p.facts[f.key]} disabled={busy} onChange={(e) => save({ facts: { ...p.facts, [f.key]: e.target.value as Setting } })} style={{ width: 'auto', fontSize: 13.5 }}>
                     {SETTINGS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
@@ -110,12 +101,12 @@ export default function AgentPanel({ c }: { c: PartyDetail }) {
               );
             })}
             <div className="text-muted" style={{ fontSize: 12.5 }}>
-              Sites see: Sent by {who}{p.identity.verified && sees.length ? `, ${sees.map((f) => f.label.toLowerCase()).join(', ')}` : ''}. Vouched for by your Little Dipper, via {p.actingAs}.
+              Sites see: {who}{p.identity.verified && sees.length ? `, ${sees.map((f) => f.label.toLowerCase()).join(', ')}` : ''}, via {p.actingAs}.
             </div>
           </div>
 
           <div style={{ display: 'grid', gap: 6 }}>
-            <div style={{ fontWeight: 600, fontSize: 14 }}>What it sent with your agent ID</div>
+            <div style={{ fontWeight: 600, fontSize: 14 }}>What it sent</div>
             {!links.items.length && <div className="text-muted" style={{ fontSize: 13 }}>Nothing yet.</div>}
             {links.items.slice(0, 8).map((l) => (
               <div key={l.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: 10, alignItems: 'center', fontSize: 13.5, padding: '6px 0', borderTop: '1px solid var(--color-divider)' }}>
