@@ -1,11 +1,11 @@
 /**
  * What an assistant may do out in the world for the owner (agent permissions, Dec 31 decisions on LD-148).
  * A fixed list the node knows: "+ Add" picks from it, never free text, so every purpose means one thing everywhere,
- * and the purpose a site sees in a signed request is one of these ids. Only what an assistant does *as the owner* or
- * *for the owner with someone*: reading public pages (comparing prices, say) is ordinary web search and needs no
- * agent ID (owner, Dec 31: Compare prices dropped, Request quotes in the starting list). Expect this list to change.
+ * and the purpose a site sees in a signed request is one of these ids. Looking things up is signed too, so a site
+ * knows a real, accountable person is behind the assistant (owner, Dec 31: "Look things up" replaces Compare prices,
+ * and Request quotes joins the starting list). Expect this list to change.
  */
-export type PurposeId = 'ask-questions' | 'request-quotes' | 'create-free-accounts' | 'book-appointments' | 'cancel-free-trials';
+export type PurposeId = 'look-things-up' | 'ask-questions' | 'request-quotes' | 'create-free-accounts' | 'book-appointments' | 'cancel-free-trials';
 
 export type Purpose = {
   id: PurposeId;
@@ -22,6 +22,11 @@ export type Purpose = {
 };
 
 export const PURPOSES: Purpose[] = [
+  {
+    id: 'look-things-up', label: 'Look things up', starter: true, methods: ['GET'],
+    text: 'Read web pages and search sites for you, signed so sites know a real person sent it.',
+    forAssistant: 'Reading pages and searching a site for information: prices, details, availability. Only GET requests: nothing submitted, nothing agreed to.',
+  },
   {
     id: 'ask-questions', label: 'Ask questions', starter: true, methods: ['GET', 'POST'],
     text: 'Ask businesses questions for you, like opening hours or whether something is in stock.',
