@@ -25,6 +25,9 @@ export type Ask = {
   involves?: string[];
   /** For requests: whether the site says it checks agent IDs. */
   siteChecks?: boolean;
+  /** What the owner and the recipient will read: scanned like the rest. */
+  summary?: string;
+  recipient?: string;
 };
 
 export type Decision =
@@ -45,21 +48,66 @@ function luhn(d: string) {
 }
 const aba = (d: string) => d.length === 9 && (3 * (+d[0] + +d[3] + +d[6]) + 7 * (+d[1] + +d[4] + +d[7]) + (+d[2] + +d[5] + +d[8])) % 10 === 0;
 
-/** A card, bank or national ID number in the text: these always ask, whatever the assistant says. */
-export function sensitiveIn(text: string): ExceptionId | null {
-  for (const m of text.matchAll(/(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)/g)) {
-    const d = m[0].replace(/\D/g, '');
-    if (d.length >= 13 && d.length <= 19 && luhn(d)) return 'money';
+export type Found = 'card' | 'bank' | 'ssn' | 'password';
+
+/** What goes out, decoded the ways a number can hide: %-encoding and + in addresses and forms, \u escapes in JSON. */
+export function decoded(text: string) {
+  let t = text.replace(/\\u([0-9a-fA-F]{4})/g, (_m, h) => String.fromCharCode(parseInt(h, 16)));
+  for (let i = 0; i < 2; i++) { try { t = decodeURIComponent(t.replace(/\+/g, ' ')); } catch { break; } }
+  return t;
+}
+
+/** A card number: the right length for its brand, a known brand prefix, and a valid checksum (Luhn). */
+function isCard(d: string) {
+  if (!luhn(d)) return false;
+  const n = d.length, two = +d.slice(0, 2), four = +d.slice(0, 4), six = +d.slice(0, 6);
+  if (d[0] === '4') return [13, 16, 19].includes(n); // Visa
+  if ((two >= 51 && two <= 55) || (four >= 2221 && four <= 2720)) return n === 16; // Mastercard
+  if (two === 34 || two === 37) return n === 15; // American Express
+  if (d.startsWith('6011') || d.startsWith('65') || (six >= 622126 && six <= 622925) || (+d.slice(0, 3) >= 644 && +d.slice(0, 3) <= 649)) return n >= 16 && n <= 19; // Discover
+  if (four >= 3528 && four <= 3589) return n >= 16 && n <= 19; // JCB
+  if (two === 36 || two === 38 || (+d.slice(0, 3) >= 300 && +d.slice(0, 3) <= 305)) return n >= 14 && n <= 19; // Diners
+  if (d.startsWith('62')) return n >= 16 && n <= 19; // UnionPay
+  return false;
+}
+const ibanOk = (raw: string) => {
+  const s = raw.replace(/ /g, '').toUpperCase();
+  if (s.length < 15 || s.length > 34) return false;
+  const moved = (s.slice(4) + s.slice(0, 4)).replace(/[A-Z]/g, (c) => String(c.charCodeAt(0) - 55));
+  let r = 0;
+  for (const ch of moved) r = (r * 10 + Number(ch)) % 97;
+  return r === 1;
+};
+
+/**
+ * Card, bank and Social Security numbers, and passwords, in what an assistant would send. The node looks for itself,
+ * whatever the assistant declares. A strong safety net, not a guarantee: an assistant could still spread digits across
+ * several requests. To keep false alarms rare, cards need a brand, a length and a checksum, and bank and Social
+ * Security numbers need a label nearby ("routing", "account", "ssn").
+ */
+export function sensitiveIn(raw: string): Found | null {
+  const text = decoded(raw);
+  for (const m of text.matchAll(/(?<![\d-])(?:\d[ -]?){12,18}\d(?![\d-])/g)) if (isCard(m[0].replace(/\D/g, ''))) return 'card';
+  // A card split across fields, four digits at a time, under card-like names ("cc1": "4242", …).
+  if (/card|cc|pan|cardnumber/i.test(text)) {
+    const fours = [...text.matchAll(/(?<!\d)\d{4}(?!\d)/g)].map((m) => m[0]);
+    for (let i = 0; i + 4 <= fours.length; i++) if (isCard(fours.slice(i, i + 4).join(''))) return 'card';
   }
-  // A card split across fields, four digits at a time ("cc1": "4242", "cc2": "4242", …).
-  const fours = [...text.matchAll(/(?<!\d)\d{4}(?!\d)/g)].map((m) => m[0]);
-  for (let i = 0; i + 4 <= fours.length; i++) if (luhn(fours.slice(i, i + 4).join(''))) return 'money';
-  if (/(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)/.test(text)) return 'sensitive';
-  if (/\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}\b/.test(text)) return 'money'; // IBAN
-  for (const m of text.matchAll(/(routing|aba|account)[^0-9]{0,24}(\d{9})(?!\d)/gi)) if (aba(m[2]) || /account/i.test(m[1])) return 'money';
-  if (/"?(password|passwd|pin|cvv|cvc)"?\s*[:=]/i.test(text)) return 'sensitive';
+  for (const m of text.matchAll(/\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,3})?\b/g)) if (ibanOk(m[0])) return 'bank';
+  for (const m of text.matchAll(/(routing|aba|account|acct|iban|sort ?code)[^0-9]{0,24}(\d[\d -]{5,20}\d)/gi)) {
+    const d = m[2].replace(/\D/g, '');
+    if (/routing|aba/i.test(m[1]) ? aba(d) : d.length >= 6 && d.length <= 17) return 'bank';
+  }
+  for (const m of text.matchAll(/(ssn|social ?security|social_security|tax ?id|tin|itin)[^0-9]{0,24}(\d{3})[ -]?(\d{2})[ -]?(\d{4})(?!\d)/gi)) {
+    if (m[2] !== '000' && m[2] !== '666' && m[2][0] !== '9' && m[3] !== '00' && m[4] !== '0000') return 'ssn';
+  }
+  if (/(?<!\d)(?!000|666|9\d\d)\d{3}-(?!00)\d{2}-(?!0000)\d{4}(?!\d)/.test(text) && /ssn|social|security|tax/i.test(text)) return 'ssn';
+  if (/"?(password|passwd|passcode|pin|cvv|cvc)"?\s*[:=]/i.test(text)) return 'password';
   return null;
 }
+
+/** The refusal, never with the digits in it, and what to do instead. */
+export const REFUSED_NUMBER = 'Little Dipper doesn’t send card, bank account or Social Security numbers, even with the owner’s OK. Ask the owner to enter it on the site themselves. Don’t reword or split the request to get it through.';
 
 const MONEY_HOSTS = ['paypal.com', 'venmo.com', 'cash.app', 'checkout.stripe.com', 'pay.google.com', 'wise.com', 'zellepay.com', 'coinbase.com', 'robinhood.com'];
 const MONEY_PATH = /\/(checkout|payment|payments|pay|billing|cart|purchase|order|subscribe|donate)(\/|$|\?)/i;
@@ -109,13 +157,18 @@ export async function decide(a: Ask, approved = false): Promise<Decision> {
   // What the recipient will learn: facts set to "Ask each time" need an OK, like an exception.
   const facts = (Object.entries(pol.facts) as [FactKey, string][]).filter(([, v]) => v !== 'off').map(([k]) => k);
   const askFacts = (Object.entries(pol.facts) as [FactKey, string][]).filter(([, v]) => v === 'ask').map(([k]) => k);
-  const hardFirst = sensitiveIn(`${(() => { try { return decodeURIComponent(a.path ?? ''); } catch { return a.path ?? ''; } })()}\n${a.body ?? ''}`);
-  if (hardFirst) return { ok: false, refused: hardFirst === 'money' ? 'It would send a card or bank account number. Little Dipper never sends those in a request, even with the owner’s OK.' : 'It would send an ID number or a password. Little Dipper never sends those in a request, even with the owner’s OK.' };
+  // Card, bank and Social Security numbers are refused outright, even with an OK (owner, Dec 31): approving would
+  // still hand the number over. Scanned in everything that leaves: the address, the body, and the summary and
+  // recipient a link shows.
+  const where = a.path ?? '';
+  const found = sensitiveIn([where, a.body ?? '', a.summary ?? '', a.recipient ?? ''].join('\n'));
+  if (found && found !== 'password') return { ok: false, refused: `It would send ${found === 'card' ? 'a card number' : found === 'bank' ? 'a bank account number' : 'a Social Security number'}. ${REFUSED_NUMBER}` };
   if (approved) return { ok: true, facts };
 
   const need = (id: ExceptionId, reason: string, canAdd = false): Decision => ({ ok: false, needsOk: { exception: id, reason, canAdd }, facts });
 
-  // 1–4: always ask, every time.
+  // 1–4: always ask, every time. A password asks, once only: creating an account may need one.
+  if (found === 'password') return need('sensitive', 'It would send a password.');
   if (a.kind === 'request' && moneyPlace(a.host, a.path)) return need('money', 'It’s a page where money changes hands.');
   for (const i of a.involves ?? []) {
     if (i === 'obligation') return need('obligation', 'It would agree to a paid plan, a contract or another obligation.');

@@ -89,9 +89,14 @@ const site = http.createServer((req, res) => {
 
 async function main() {
   // Unit checks first.
-  ok(sensitiveIn('card 4242 4242 4242 4242 exp') === 'money' && sensitiveIn('order 1234 5678') === null, 'a card number is caught, an ordinary number isn’t');
-  ok(sensitiveIn('{"cc1":"4242","cc2":"4242","cc3":"4242","cc4":"4242"}') === 'money' && sensitiveIn('4242-4242-4242-4242') === 'money' && sensitiveIn('call 2026 or 1999, room 1234, 5678') === null, 'a card split into fields, or with dashes, is caught too');
-  ok(sensitiveIn('ssn 123-45-6789') === 'sensitive' && sensitiveIn('{"password": "x"}') === 'sensitive', 'an SSN or a password is caught');
+  ok(sensitiveIn('card 4242 4242 4242 4242 exp') === 'card' && sensitiveIn('4242-4242-4242-4242') === 'card', 'a card number is caught, with spaces or dashes');
+  ok(sensitiveIn('card=4242%204242%204242%204242') === 'card' && sensitiveIn('{"n":"\\u0034242424242424242"}') === 'card' && sensitiveIn('card=4242+4242+4242+4242') === 'card', 'also %-encoded, with + for spaces, or with \\u escapes');
+  ok(sensitiveIn('{"cc1":"4242","cc2":"4242","cc3":"4242","cc4":"4242"}') === 'card', 'a card split into four fields is caught');
+  ok(sensitiveIn('ssn 123-45-6789') === 'ssn' && sensitiveIn('{"social_security":"123456789"}') === 'ssn', 'a labelled Social Security number is caught');
+  ok(sensitiveIn('routing 021000021 account 12345678') === 'bank' && sensitiveIn('IBAN GB82 WEST 1234 5698 7654 32') === 'bank', 'a labelled bank number or a valid IBAN is caught');
+  ok(sensitiveIn('{"password": "x"}') === 'password', 'a password is caught');
+  const fine = ['Order #112-4567890-1234567', 'Tracking 9400111899223456789012', 'UPS 1Z999AA10123456784', 'Call (801) 555-0148 or +1 801 555 0148', 'Order 1234567890123 shipped', 'Invoice INV-2026-004512', 'Room 1234, ext 5678, code 2026, year 1999', 'Flight 2345 on 2026-01-15', 'Part 123-45-6789 in stock'];
+  ok(fine.every((t) => sensitiveIn(t) === null), 'order, tracking, phone and part numbers still go through: ' + fine.filter((t) => sensitiveIn(t) !== null).join(' | '));
   ok(privateAddress('10.1.2.3') && privateAddress('169.254.169.254') && privateAddress('::1') && privateAddress('::ffff:127.0.0.1') && privateAddress('fd00::1') && !privateAddress('93.184.216.34'), 'private and internal addresses are refused, public ones aren’t');
 
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'ld-agent-'));
@@ -162,11 +167,17 @@ async function main() {
     console.log('always asks first');
     const card = { url: siteUrl, method: 'POST', purpose: 'ask-questions', summary: 'Paying', body: 'card=4242424242424242' };
     const c1 = await mcp('send_request', card);
-    ok(c1.isError && /never sends/.test(String(c1.out)), 'a card number is refused outright, even for a purpose it has');
+    ok(c1.isError && /doesn’t send card/.test(String(c1.out)) && /enter it on the site themselves/.test(String(c1.out)) && !/4242/.test(String(c1.out)), 'a card number is refused outright, says what to do instead, and doesn’t repeat the digits');
     const inUrl = await mcp('send_request', { url: `${siteUrl}&card=4242424242424242`, method: 'GET', purpose: 'ask-questions', summary: 'Looking something up' });
-    ok(inUrl.isError && /never sends/.test(String(inUrl.out)), 'so is a card number in the address');
-    const split = await mcp('send_request', { url: siteUrl, method: 'POST', purpose: 'ask-questions', summary: 'A form', body: JSON.stringify({ a: '4242', b: '4242', c: '4242', d: '4242' }) });
-    ok(split.isError && /never sends/.test(String(split.out)), 'and a card split across fields, with nothing declared');
+    ok(inUrl.isError && /doesn’t send card/.test(String(inUrl.out)), 'so is a card number in the address');
+    const split = await mcp('send_request', { url: siteUrl, method: 'POST', purpose: 'ask-questions', summary: 'A form', body: JSON.stringify({ cc1: '4242', cc2: '4242', cc3: '4242', cc4: '4242' }) });
+    ok(split.isError && /doesn’t send card/.test(String(split.out)), 'and a card split across fields, with nothing declared');
+    const inSummary = await mcp('get_agent_link', { recipient: 'Acme Wines', purpose: 'ask-questions', summary: 'My card is 4242 4242 4242 4242, please hold the order' });
+    ok(inSummary.isError && /doesn’t send card/.test(String(inSummary.out)), 'a card number in a link’s summary is refused too: the recipient would see it');
+    const pw = await mcp('send_request', { url: siteUrl, method: 'POST', purpose: 'ask-questions', summary: 'Signing in', body: JSON.stringify({ password: 'hunter2hunter2' }) });
+    ok(pw.out.status === 'needs_ok' && !(await owner.call('GET', `/api/agent/oks/${pw.out.okId}`)).canAdd, 'a password asks first, once only');
+    const acts = (await owner.call('GET', '/api/audit?limit=200')).items as { text: string }[];
+    ok(!acts.some((e) => /4242/.test(e.text)), 'the activity log never repeats the digits');
     const declared = await mcp('send_request', { url: siteUrl, method: 'POST', purpose: 'ask-questions', summary: 'Paying a bill', involves: ['money'], body: JSON.stringify({ test: 'phone bill payment, no card details' }) });
     ok(declared.out.status === 'needs_ok' && !(await owner.call('GET', `/api/agent/oks/${declared.out.okId}`)).canAdd, 'money declared always asks, and can only be allowed once');
     await owner.call('POST', `/api/agent/oks/${declared.out.okId}/decide`, { choice: 'decline' });
@@ -185,8 +196,8 @@ async function main() {
 
     console.log('free accounts and limits');
     await owner.call('PUT', `/api/parties/${party.id}/agent`, { purposes: ['ask-questions', 'create-free-accounts'] });
-    const acct = await mcp('send_request', { url: `http://localhost:${SITE}/signup`, method: 'POST', purpose: 'create-free-accounts', summary: 'Making a free account', body: JSON.stringify({ name: 'Jane' }) });
-    ok(acct.out.status === 'sent', 'a free account goes through on a site that checks agent IDs');
+    const acct = await mcp('send_request', { url: `http://127.0.0.1:${SITE}/signup`, method: 'POST', purpose: 'create-free-accounts', summary: 'Making a free account', body: JSON.stringify({ name: 'Jane' }) });
+    ok(acct.out.status === 'sent', 'a free account goes through on a site that checks agent IDs' + (acct.out.status === 'sent' ? '' : ' ' + JSON.stringify(acct.out)));
     await owner.call('PUT', `/api/parties/${party.id}/agent`, { facts: { birthDate: 'ask' } });
     const askFact = await mcp('get_agent_link', ask);
     ok(askFact.out.status === 'needs_ok', 'a fact set to “Ask each time” asks first');

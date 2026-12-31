@@ -151,7 +151,7 @@ export default async function agentRoutes(app: FastifyInstance) {
     const k = await assistantKey(req);
     const b = (req.body ?? {}) as Record<string, unknown>;
     const recipient = text(b.recipient, 'recipient', 120), summary = text(b.summary, 'summary', 300), purposeId = String(b.purpose ?? '');
-    const r = await act(k, { partyId: k.contactId, kind: 'link', purpose: purposeId }, { kind: 'link', recipient, purpose: purposeId, summary },
+    const r = await act(k, { partyId: k.contactId, kind: 'link', purpose: purposeId, summary, recipient }, { kind: 'link', recipient, purpose: purposeId, summary },
       { okId: b.okId ? String(b.okId) : undefined, summary, detail: { recipient } });
     if (!r.go) return reply.code(r.status === 'needs_ok' ? 202 : 403).send(r);
     const l = await newLink({ partyId: k.contactId, keyId: k._id, assistant: r.assistant, model: r.model, purpose: purposeId as never, recipient, summary, facts: r.facts, kind: 'message' });
@@ -234,7 +234,7 @@ export default async function agentRoutes(app: FastifyInstance) {
 
     const needsCheck = purposeId === 'create-free-accounts';
     const siteChecks = needsCheck ? await siteChecksAgentIds(new URL(url.origin)) : undefined;
-    const r = await act(k, { partyId: k.contactId, kind: 'request', purpose: purposeId, host: url.host, path: url.pathname + url.search, method, body: body ?? undefined, involves, siteChecks },
+    const r = await act(k, { partyId: k.contactId, kind: 'request', purpose: purposeId, host: url.host, path: url.pathname + url.search, method, body: body ?? undefined, involves, siteChecks, summary },
       { kind: 'request', method, url: url.toString(), body, purpose: purposeId, involves: [...involves].sort() },
       { okId: b.okId ? String(b.okId) : undefined, summary, detail: { method, url: url.toString() } });
     if (!r.go) return reply.code(r.status === 'needs_ok' ? 202 : 403).send(r);
