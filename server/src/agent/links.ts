@@ -43,7 +43,8 @@ export async function checkUrl(id: string) {
 /** The line to paste, worded by whether a verified name stands behind it. */
 export async function linkLine(l: AgentLinkDoc) {
   const { shown } = await shownIdentity(l.facts);
-  const url = displayAddr(await shortUrl(l._id));
+  // The full address, https:// and all, so every email app makes it a link.
+  const url = await shortUrl(l._id);
   const who = shown.name ?? 'The owner';
   return shown.nameVerified ? `✓ ${who} · verified agent ID · ${url}` : `${who} · agent ID, not verified · ${url}`;
 }
