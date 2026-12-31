@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Little Dipper API",
-    "version": "0.4.17",
+    "version": "0.4.18",
     "summary": "A private home for all of your life's data. Every Little Dipper serves this API at its own address.",
     "description": "Every Little Dipper is one person's own server, so there is no central API: you call **the owner's node** at its address, with their permission.\n\n- **No versions in the paths.** Endpoints only ever get added. Check `capabilities` in `/.well-known/little-dipper` before using a feature; a missing capability means \"do without\", never an error.\n- **Records** live at `/api/data/{category}`. Each built-in category has a schema below; owners can add their own (`x_…`).\n- **Secret values** come back masked unless you ask to reveal them and have permission.\n- **Nodes talk to each other** under `/peer`, with signed envelopes.\n\nGenerated from the code of this release, so it matches exactly what the server does.",
     "license": {
@@ -23,6 +23,9 @@
     }
   ],
   "tags": [
+    {
+      "name": "Agent ID"
+    },
     {
       "name": "Node"
     },
@@ -85,6 +88,22 @@
     }
   ],
   "paths": {
+    "/.well-known/http-message-signatures-directory": {
+      "get": {
+        "tags": [
+          "Agent ID"
+        ],
+        "operationId": "getWellKnownHttpMessageSignaturesDirectory",
+        "summary": "This node’s signing key as a JWKS",
+        "description": "This node’s signing key as a JWKS (Web Bot Auth key directory), for checking the requests it sends for its owner (RFC 9421). The answer is itself signed.\n\n**Who:** Anyone.",
+        "security": [],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
     "/.well-known/little-dipper": {
       "get": {
         "tags": [
@@ -142,6 +161,224 @@
         "summary": "MCP resource metadata (path form)",
         "description": "The same resource metadata at the path-specific address some MCP clients ask for.\n\n**Who:** Anyone.",
         "security": [],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
+    "/api/agent/catalog": {
+      "get": {
+        "tags": [
+          "Agent ID"
+        ],
+        "operationId": "getApiAgentCatalog",
+        "summary": "The fixed lists",
+        "description": "The fixed lists: purposes, what always asks the owner first, and the facts an agent ID can show.\n\n**Who:** The owner, signed in (passkey session).",
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
+    "/api/agent/links": {
+      "get": {
+        "tags": [
+          "Agent ID"
+        ],
+        "operationId": "getApiAgentLinks",
+        "summary": "Agent ID links the owner’s assistants made",
+        "description": "Agent ID links the owner’s assistants made (?party= for one), newest first, with how often each was opened.\n\n**Who:** The owner, signed in (passkey session).",
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Agent ID"
+        ],
+        "operationId": "postApiAgentLinks",
+        "summary": "An assistant asks for the line to end a message with",
+        "description": "An assistant asks for the line to end a message with: { recipient, purpose, summary, okId? } → { line, url, expiresAt }, or 202 needs_ok with a link for the owner’s OK, or 403 refused. Assistant keys only.\n\n**Who:** The owner, an app key with the scope shown, or an assistant.",
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
+    "/api/agent/links/{id}/withdraw": {
+      "post": {
+        "tags": [
+          "Agent ID"
+        ],
+        "operationId": "postApiAgentLinksIdWithdraw",
+        "summary": "Withdraw an agent ID link",
+        "description": "Withdraw an agent ID link: it answers 410 from then on.\n\n**Who:** The owner, signed in (passkey session).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
+    "/api/agent/oks": {
+      "get": {
+        "tags": [
+          "Agent ID"
+        ],
+        "operationId": "getApiAgentOks",
+        "summary": "Asks waiting for the owner’s OK",
+        "description": "Asks waiting for the owner’s OK.\n\n**Who:** The owner, signed in (passkey session).",
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
+    "/api/agent/oks/{id}": {
+      "get": {
+        "tags": [
+          "Agent ID"
+        ],
+        "operationId": "getApiAgentOksId",
+        "summary": "One ask",
+        "description": "One ask: what the assistant wants to do, where, why it needs an OK, and what the other side would see.\n\n**Who:** The owner, signed in (passkey session).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
+    "/api/agent/oks/{id}/decide": {
+      "post": {
+        "tags": [
+          "Agent ID"
+        ],
+        "operationId": "postApiAgentOksIdDecide",
+        "summary": "Answer an ask",
+        "description": "Answer an ask: { choice: once | add | decline, challengeId, response }. Once and add need the passkey; add only for something that didn’t clearly fit.\n\n**Who:** The owner, signed in (passkey session).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
+    "/api/agent/oks/{id}/options": {
+      "post": {
+        "tags": [
+          "Agent ID"
+        ],
+        "operationId": "postApiAgentOksIdOptions",
+        "summary": "A passkey challenge for answering an ask",
+        "description": "A passkey challenge for answering an ask (user verification required).\n\n**Who:** The owner, signed in (passkey session).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
+    "/api/agent/requests": {
+      "post": {
+        "tags": [
+          "Agent ID"
+        ],
+        "operationId": "postApiAgentRequests",
+        "summary": "An assistant asks the node to send a signed request for the owner",
+        "description": "An assistant asks the node to send a signed request for the owner: { url, method, purpose, summary, body?, headers?, involves?, okId? } → the site’s answer as text, or 202 needs_ok, or 403 refused. HTTPS to public addresses only. Assistant keys only.\n\n**Who:** The owner, an app key with the scope shown, or an assistant.",
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
         "responses": {
           "default": {
             "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
@@ -4183,6 +4420,64 @@
         }
       }
     },
+    "/api/parties/{id}/agent": {
+      "get": {
+        "tags": [
+          "Agent ID"
+        ],
+        "operationId": "getApiPartiesIdAgent",
+        "summary": "An assistant’s agent permissions",
+        "description": "An assistant’s agent permissions: purposes, facts (always, ask or off), paused, and what sites would see now.\n\n**Who:** The owner, signed in (passkey session).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Agent ID"
+        ],
+        "operationId": "putApiPartiesIdAgent",
+        "summary": "Change an assistant’s agent permissions",
+        "description": "Change an assistant’s agent permissions: { purposes?, facts?, paused? }.\n\n**Who:** The owner, signed in (passkey session).",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
     "/api/parties/{id}/invite": {
       "post": {
         "tags": [
@@ -5223,6 +5518,40 @@
             "peerSignature": []
           }
         ],
+        "responses": {
+          "default": {
+            "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
+          }
+        }
+      }
+    },
+    "/public/agent/{id}": {
+      "get": {
+        "tags": [
+          "Agent ID"
+        ],
+        "operationId": "getPublicAgentId",
+        "summary": "An agent ID link",
+        "description": "An agent ID link: who sent the assistant (one name, verified or not), which assistant, the purpose, who it was for, and Big Dipper’s signed statement with only the facts the owner shows, plus Big Dipper’s signed status. With challenge, this node signs all of it with its own key. 410 when withdrawn or expired.\n\n**Who:** Anyone.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "challenge",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "security": [],
         "responses": {
           "default": {
             "description": "JSON. Errors are `{ code, message }` with a matching HTTP status: branch on `code` (stable), never on `message` (for people, may change)."
