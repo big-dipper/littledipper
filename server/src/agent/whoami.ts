@@ -8,7 +8,8 @@ export async function agentRules(partyId: string) {
     paused: p.paused,
     mayDo: PURPOSES.filter((x) => p.purposes.includes(x.id)).map((x) => ({ purpose: x.id, label: x.label, means: x.forAssistant, ...(x.checkingSitesOnly ? { onlyOnSitesThatCheckAgentIds: true } : {}) })),
     alwaysAsksFirst: EXCEPTIONS.map((e) => e.label),
-    othersCanBeAsked: PURPOSES.filter((x) => !p.purposes.includes(x.id)).map((x) => x.id),
+    notAllowedYet: PURPOSES.filter((x) => !p.purposes.includes(x.id)).map((x) => ({ purpose: x.id, label: x.label })),
+    howItWorks: 'You may do what is in mayDo for the owner without asking. For anything in notAllowedYet, or anything in alwaysAsksFirst, the tool answers needs_ok with a link: show it to the owner, who can allow it once or add it to your permissions.',
     sitesSee: FACTS.filter((f) => p.facts[f.key] !== 'off').map((f) => ({ fact: f.key, label: f.label, ...(p.facts[f.key] === 'ask' ? { asksFirst: true } : {}) })),
   };
 }
