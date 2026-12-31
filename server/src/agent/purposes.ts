@@ -1,9 +1,11 @@
 /**
  * What an assistant may do out in the world for the owner (agent permissions, Dec 31 decisions on LD-148).
  * A fixed list the node knows: "+ Add" picks from it, never free text, so every purpose means one thing everywhere,
- * and the purpose a site sees in a signed request is one of these ids.
+ * and the purpose a site sees in a signed request is one of these ids. Only what an assistant does *as the owner* or
+ * *for the owner with someone*: reading public pages (comparing prices, say) is ordinary web search and needs no
+ * agent ID (owner, Dec 31: Compare prices dropped, Request quotes in the starting list). Expect this list to change.
  */
-export type PurposeId = 'ask-questions' | 'compare-prices' | 'create-free-accounts' | 'book-appointments' | 'cancel-free-trials' | 'request-quotes';
+export type PurposeId = 'ask-questions' | 'request-quotes' | 'create-free-accounts' | 'book-appointments' | 'cancel-free-trials';
 
 export type Purpose = {
   id: PurposeId;
@@ -26,9 +28,9 @@ export const PURPOSES: Purpose[] = [
     forAssistant: 'Questions to a business: availability, hours, policies, details about a product or service. Not agreeing to anything.',
   },
   {
-    id: 'compare-prices', label: 'Compare prices', starter: true, methods: ['GET', 'POST'],
-    text: 'Look up prices and plans so you can compare them.',
-    forAssistant: 'Reading prices, plans and offers, and asking for them. Not buying, reserving or signing up.',
+    id: 'request-quotes', label: 'Request quotes', starter: true, methods: ['GET', 'POST'],
+    text: 'Ask for quotes, like from movers or contractors. Accepting one still asks you.',
+    forAssistant: 'Asking for a quote or an estimate. Accepting a quote is an obligation and asks first.',
   },
   {
     id: 'create-free-accounts', label: 'Create free accounts', starter: true, methods: ['GET', 'POST'], checkingSitesOnly: true,
@@ -44,11 +46,6 @@ export const PURPOSES: Purpose[] = [
     id: 'cancel-free-trials', label: 'Cancel free trials', starter: false, methods: ['GET', 'POST'],
     text: 'Cancel free trials before they start charging you.',
     forAssistant: 'Cancelling a free trial before it turns paid. Cancelling anything paid, or closing an account, is hard to undo and asks first.',
-  },
-  {
-    id: 'request-quotes', label: 'Request quotes', starter: false, methods: ['GET', 'POST'],
-    text: 'Ask for quotes, like from movers or contractors. Accepting one still asks you.',
-    forAssistant: 'Asking for a quote or an estimate. Accepting a quote is an obligation and asks first.',
   },
 ];
 
