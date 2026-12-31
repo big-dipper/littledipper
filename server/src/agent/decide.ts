@@ -109,16 +109,13 @@ export async function decide(a: Ask, approved = false): Promise<Decision> {
   // What the recipient will learn: facts set to "Ask each time" need an OK, like an exception.
   const facts = (Object.entries(pol.facts) as [FactKey, string][]).filter(([, v]) => v !== 'off').map(([k]) => k);
   const askFacts = (Object.entries(pol.facts) as [FactKey, string][]).filter(([, v]) => v === 'ask').map(([k]) => k);
+  const hardFirst = sensitiveIn(`${(() => { try { return decodeURIComponent(a.path ?? ''); } catch { return a.path ?? ''; } })()}\n${a.body ?? ''}`);
+  if (hardFirst) return { ok: false, refused: hardFirst === 'money' ? 'It would send a card or bank account number. Little Dipper never sends those in a request, even with the owner’s OK.' : 'It would send an ID number or a password. Little Dipper never sends those in a request, even with the owner’s OK.' };
   if (approved) return { ok: true, facts };
 
   const need = (id: ExceptionId, reason: string, canAdd = false): Decision => ({ ok: false, needsOk: { exception: id, reason, canAdd }, facts });
 
   // 1–4: always ask, every time.
-  // What goes out: the body, and the address too (a number can ride in the query or the path), decoded.
-  let where = `${a.path ?? ''}`;
-  try { where = decodeURIComponent(where); } catch { /* keep it as is */ }
-  const hard = sensitiveIn(`${where}\n${a.body ?? ''}`);
-  if (hard) return need(hard, hard === 'money' ? 'It would send a card or bank account number.' : 'It would send a sensitive detail, like an ID number or a password.');
   if (a.kind === 'request' && moneyPlace(a.host, a.path)) return need('money', 'It’s a page where money changes hands.');
   for (const i of a.involves ?? []) {
     if (i === 'obligation') return need('obligation', 'It would agree to a paid plan, a contract or another obligation.');

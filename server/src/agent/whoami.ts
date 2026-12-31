@@ -10,7 +10,7 @@ export async function agentRules(partyId: string) {
     mayDo: PURPOSES.filter((x) => p.purposes.includes(x.id)).map((x) => ({ purpose: x.id, label: x.label, means: x.forAssistant, ...(x.checkingSitesOnly ? { onlyOnSitesThatCheckAgentIds: true } : {}) })),
     alwaysAsksFirst: EXCEPTIONS.map((e) => e.label),
     notAllowedYet: PURPOSES.filter((x) => !p.purposes.includes(x.id)).map((x) => ({ purpose: x.id, label: x.label })),
-    howItWorks: 'You may do what is in mayDo for the owner without asking. For anything in notAllowedYet, or anything in alwaysAsksFirst, the tool answers needs_ok with a link: show it to the owner, who can allow it once or add it to your permissions.',
+    howItWorks: 'You may do what is in mayDo for the owner without asking. For anything in notAllowedYet, or anything in alwaysAsksFirst, the tool answers needs_ok with a link: show it to the owner, who can allow it once or add it to your permissions. Card, bank account and ID numbers and passwords are never sent in a request, even with the owner’s OK.',
     // Exactly what goes out: a verified agent ID always carries "a real person" (the live selfie check) too.
     sitesSee: await (async () => {
       const { shown, identity } = await shownIdentity(FACTS.filter((f) => p.facts[f.key] !== 'off').map((f) => f.key));
