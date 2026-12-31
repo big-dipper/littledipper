@@ -15,6 +15,7 @@ import { EXCEPTIONS, PURPOSES, purpose } from '../agent/purposes.js';
 import { FACTS, policyFor, savePolicy } from '../agent/policy.js';
 import { decideOk, getOk, pendingOks, type AgentOkDoc } from '../agent/oks.js';
 import { act } from '../agent/act.js';
+import { actingAs, shownIdentity } from '../agent/identity.js';
 import { checkUrl, linkLine, newLink, shortUrl, vouch, type AgentLinkDoc } from '../agent/links.js';
 import type { FastifyRequest } from 'fastify';
 import { INVOLVES } from '../agent/decide.js';
@@ -50,6 +51,11 @@ const okView = async (o: AgentOkDoc) => ({
   host: o.host, summary: o.summary, exception: o.exception, exceptionLabel: EXCEPTIONS.find((e) => e.id === o.exception)?.label, reason: o.reason,
   canAdd: o.canAdd, detail: o.detail, status: o.status, choice: o.choice, createdAt: o.createdAt, decidedAt: o.decidedAt, expiresAt: o.expiresAt,
   factLabels: o.detail.facts.map((f) => FACTS.find((x) => x.key === f)?.label ?? f),
+  sees: await (async () => {
+    const { shown } = await shownIdentity(o.detail.facts as never);
+    const extra = o.detail.facts.filter((f) => f !== 'name').map((f) => FACTS.find((x) => x.key === f)?.label.toLowerCase() ?? f);
+    return `${shown.name ?? 'Your name'} ${shown.nameVerified ? '✓ Verified' : '(not verified)'}${extra.length && shown.verified ? `, ${extra.join(', ')}` : ''}`;
+  })(),
 });
 
 export default async function agentRoutes(app: FastifyInstance) {
@@ -66,7 +72,10 @@ export default async function agentRoutes(app: FastifyInstance) {
   app.get('/api/parties/:id/agent', async (req) => {
     await requireSession(req);
     const p = await assistantParty((req.params as { id: string }).id);
-    return policyFor(p._id);
+    const pol = await policyFor(p._id);
+    // What anyone it contacts would see right now, and which facts a verification stands behind.
+    const { shown } = await shownIdentity(FACTS.map((f) => f.key));
+    return { ...pol, identity: { verified: shown.verified, name: shown.name, nameVerified: shown.nameVerified }, actingAs: (await actingAs(p._id)).assistant };
   });
 
   app.put('/api/parties/:id/agent', async (req) => {

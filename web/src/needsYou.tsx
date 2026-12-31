@@ -28,14 +28,17 @@ export function useNeedsYou(): { items: NeedsYouItem[] | null } {
     get<{ items: Attention[] }>('/api/attention?days=90'),
     fetchCatalog(),
     get<{ items: { key: string }[] }>('/api/profile'),
+    get<{ items: { id: string; assistant: string; summary: string; reason: string }[] }>('/api/agent/oks').catch(() => ({ items: [] })),
   ]), [version]);
   if (!data) return { items: null };
-  const [reqs, asks, reviews, attention, catalog, profile] = data;
+  const [reqs, asks, reviews, attention, catalog, profile, oks] = data;
   // A new owner fills in a few basics first; the rest of My data is theirs to find.
   const basics = ['lives_in', 'born', 'phone', 'email'].filter((k) => profile.items.some((l) => l.key === k)).length;
   const answer = (a: TaskAsk, ans: 'accepted' | 'not_now') => run(() => post(`/api/tasks/requests/${a.messageId}`, { answer: ans }), ans === 'accepted' ? 'Added to your tasks' : `${a.party.name.split(' ')[0]} will see you can’t take this one`).then(refresh);
 
   const items: NeedsYouItem[] = [
+    // An assistant asked to do something for you that needs your OK first (agent permissions).
+    ...oks.items.map((o) => ({ key: `ok-${o.id}`, initials: initials(o.assistant), title: `${o.assistant.replace(/ \(in Little Dipper\)$/, '')} needs your OK`, sub: `${o.summary} · ${o.reason}`, actions: [{ label: 'Review', go: () => nav(`/ok/${o.id}`) }] })),
     ...reqs.items.map((r) => ({
       key: r._id, initials: initials(r.peerName), title: `${r.peerName} wants to connect`, sub: r.fromNode, actions: [{ label: 'Review', go: () => nav(`/admin/relationships/${r.contactId}`) }],
     })),

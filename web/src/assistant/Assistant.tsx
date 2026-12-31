@@ -20,7 +20,7 @@ type Model = { id: string; label: string; provider: Provider; baseUrl: string | 
 type Privacy = { level: 'local' | 'company' | 'router' | 'unknown'; levelLabel: string; goesTo: string; operator: string; site: string | null; note: string; inTransit: string; yourKey: string; sees: string; does: string; verifiedPrivate: boolean };
 type Prompt = { id: string; text: string };
 type Settings = { instructions: string; prompts: Prompt[] };
-type ToolNote = { name: string; title: string; ok: boolean; note?: string; pending?: boolean; reviewIds?: string[] };
+type ToolNote = { name: string; title: string; ok: boolean; note?: string; pending?: boolean; reviewIds?: string[]; okId?: string };
 type Change = { key: string; label: string; secret: boolean; to: unknown; from?: unknown };
 type Review = { id: string; domainLabel: string; recordTitle: string | null; action: 'create' | 'update'; status: 'pending' | 'approved' | 'rejected'; changes: Change[] };
 type Usage = { input: number; output: number; cacheRead?: number; cacheWrite?: number };
@@ -224,7 +224,7 @@ function AssistantPanel({ onClose }: { onClose: () => void }) {
           const e = JSON.parse(line.slice(6));
           if (e.type === 'text') setLive((l) => l && { ...l, text: l.text + e.text });
           else if (e.type === 'tool' && e.phase === 'start') setLive((l) => l && { ...l, tools: [...l.tools, { id: e.id, name: e.name, title: e.title, ok: true, running: true }] });
-          else if (e.type === 'tool') setLive((l) => l && { ...l, tools: l.tools.map((x) => (x.id === e.id ? { ...x, running: false, ok: e.ok, note: e.note, pending: e.pending, reviewIds: e.reviewIds } : x)) });
+          else if (e.type === 'tool') setLive((l) => l && { ...l, tools: l.tools.map((x) => (x.id === e.id ? { ...x, running: false, ok: e.ok, note: e.note, pending: e.pending, reviewIds: e.reviewIds, okId: e.okId } : x)) });
           else if (e.type === 'error') setError(e.message);
         }
       }
@@ -408,12 +408,13 @@ function Answer({ text, tools, note, error, thinking, followed }: { text: string
             <li key={i} data-state={t.running ? 'running' : t.pending ? 'pending' : t.ok ? 'ok' : 'failed'}>
               <span className="ai-tool-dot" />
               <span>{t.title}</span>
-              {t.note && <span className="text-muted"> · {t.reviewIds?.length ? (t.reviewIds.length === 1 ? 'Suggested a change' : `Suggested ${t.reviewIds.length} changes`) : t.pending ? <Link to="/admin/review">{t.note}</Link> : t.note}</span>}
+              {t.note && <span className="text-muted"> · {t.okId ? <Link to={`/ok/${t.okId}`}>{t.note}</Link> : t.reviewIds?.length ? (t.reviewIds.length === 1 ? 'Suggested a change' : `Suggested ${t.reviewIds.length} changes`) : t.pending ? <Link to="/admin/review">{t.note}</Link> : t.note}</span>}
             </li>
           ))}
         </ul>
       )}
       {tools.some((t) => t.reviewIds?.length) && <ReviewCards ids={tools.flatMap((t) => t.reviewIds ?? [])} />}
+      {[...new Set(tools.flatMap((t) => (t.okId ? [t.okId] : [])))].map((id) => <OkCard key={id} id={id} />)}
       {thinking && <div className="ai-thinking"><span /><span /><span /></div>}
       {text && <Rich text={text} />}
       {note && <p className="text-muted" style={{ fontSize: 13 }}>{note}</p>}
@@ -652,3 +653,21 @@ function Models({ models, onChange }: { models: Model[]; onChange: (newId?: stri
     </section>
   );
 }
+
+/** Something the assistant wants to do for you that needs your OK first: what, and why it's asking. */
+function OkCard({ id }: { id: string }) {
+  const [o, setO] = useState<{ summary: string; reason: string; status: string; host: string | null; detail: { recipient?: string } } | null>(null);
+  useEffect(() => { get<typeof o>(`/api/agent/oks/${id}`).then(setO).catch(() => setO(null)); }, [id]);
+  if (!o) return null;
+  return (
+    <div className="card" style={{ padding: '14px 16px', gap: 8, background: 'var(--color-accent-100)', marginTop: 8 }}>
+      <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '.06em', textTransform: 'uppercase', color: 'var(--color-accent-700)' }}>Needs your OK</div>
+      <div style={{ fontWeight: 600 }}>{o.summary}</div>
+      <div className="text-muted" style={{ fontSize: 13 }}>{o.reason}{o.host ? ` · ${o.host}` : o.detail.recipient ? ` · for ${o.detail.recipient}` : ''}</div>
+      {o.status === 'pending'
+        ? <Link className="btn btn-primary" to={`/ok/${id}`} style={{ justifySelf: 'start' }}>Review</Link>
+        : <div className="text-muted" style={{ fontSize: 13 }}>{o.status === 'approved' ? 'You said OK.' : o.status === 'declined' ? 'You said no.' : o.status === 'used' ? 'Done.' : 'This ask expired.'}</div>}
+    </div>
+  );
+}
+

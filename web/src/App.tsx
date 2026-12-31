@@ -25,6 +25,7 @@ import Receipts from './pages/admin/Receipts';
 import Documents from './pages/admin/Documents';
 import SharedDocument from './pages/SharedDocument';
 import SharedCopy from './pages/SharedCopy';
+import AgentOk from './pages/AgentOk';
 import PublicEditor from './pages/admin/PublicEditor';
 import Settings from './pages/admin/Settings';
 import { DataModel, Endpoints } from './pages/admin/Reference';
@@ -48,6 +49,7 @@ export default function App() {
           <Route path="/connect" element={<Connect />} />
           <Route path="/s/:token" element={<SharedDocument />} />
           <Route path="/c/:token" element={<SharedCopy />} />
+          <Route path="/ok/:id" element={<AgentOk />} />
           <Route path="/admin" element={<AdminLayout />}>
             <Route index element={<Home />} />
             <Route path="data" element={<Navigate to="/admin/life/profile" replace />} />

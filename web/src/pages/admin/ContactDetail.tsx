@@ -5,6 +5,7 @@ import { Confirm, Dialog, ErrorNote, Loading, useAction, useAsync, useToast, typ
 import { useAdmin } from './Layout';
 import ContactAccess from './ContactAccess';
 import AssistantPanel from './AssistantPanel';
+import AgentPanel from './AgentPanel';
 import { fetchCatalog, fmtRange, money, PartialDate, perMonth, RecordEditor, Select, useContactsLite, type Rec } from '../../life';
 import { CopyList, SendCopy } from './Copies';
 import SharedWithYou from './SharedWithYou';
@@ -120,6 +121,7 @@ export default function ContactDetail() {
           {/* What they see: first, under their name, at any width. One editor; every change a specific one. */}
           {/* An assistant: what it can change, Everything, until when, its connection. Then the same editor as anyone. */}
           {isAssistant && <div style={{ marginTop: 22 }}><AssistantPanel c={c} onShare={(g) => setData({ ...c, share: g })} /></div>}
+          {isAssistant && <div style={{ marginTop: 16 }}><AgentPanel c={c} /></div>}
           {((isNode && s === 'active') || (isAssistant && !c.share.everything)) && <ContactAccess c={c} fields={fields} first={first} onGrants={(g) => setData({ ...c, share: g })} onPreview={() => setPreview(true)} />}
           {preview && catalog && <AsTheySee partyId={c.id} first={first} catalog={catalog} onClose={() => setPreview(false)} />}
 
