@@ -17,7 +17,7 @@ import { getOwner, ownerFor, type OwnerDoc, type PasskeyRec } from '../owner.js'
 import { DEMO } from '../demo.js';
 
 /** WebAuthn binds to the hostname the browser is on; accept only our own addresses. */
-async function rp(req: FastifyRequest) {
+export async function rp(req: FastifyRequest) {
   const n = await getNode();
   const origin = String(req.headers.origin || canonicalUrl(n));
   let host: string;
@@ -28,12 +28,12 @@ async function rp(req: FastifyRequest) {
   return { rpID: host, origin };
 }
 
-async function saveChallenge(challenge: string, purpose: string) {
+export async function saveChallenge(challenge: string, purpose: string) {
   const id = newId('chl');
   await ctx.store.insert('challenges', { _id: id, challenge, purpose, expiresAt: new Date(Date.now() + 5 * 60_000).toISOString() });
   return id;
 }
-async function takeChallenge(id: string, purpose: string) {
+export async function takeChallenge(id: string, purpose: string) {
   const c = await ctx.store.get('challenges', String(id || ''));
   if (!c || c.purpose !== purpose || new Date(c.expiresAt).getTime() < Date.now()) throw bad('challenge_expired', 'That took too long. Try again.');
   await ctx.store.remove('challenges', c._id);

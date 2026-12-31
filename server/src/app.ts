@@ -26,6 +26,7 @@ import documentRoutes from './routes/documents.js';
 import bigDipperRoutes from './routes/bigDipper.js';
 import copyRoutes from './routes/copies.js';
 import calendarRoutes from './routes/calendar.js';
+import agentRoutes from './routes/agent.js';
 import { demoGuard } from './demo.js';
 
 const MIME: Record<string, string> = {
@@ -117,6 +118,7 @@ export async function buildApp(opts: { onRoute?: (method: string, url: string) =
   await app.register(notificationRoutes);
   await app.register(taskRoutes);
   await app.register(aiRoutes);
+  await app.register(agentRoutes);
   await app.register(importRoutes);
 
   /**

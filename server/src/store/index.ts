@@ -12,6 +12,7 @@ export const COLLECTIONS = [
   'connectionRequests', 'invites', 'apiKeys', 'publicProfile', 'audit', 'challenges', 'backups',
   'records', 'domainDefs', 'messages', 'files', 'documents', 'shares', 'copies', 'recordVersions',
   'reviews', 'oauthClients', 'oauthCodes', 'oauthTokens', 'notices', 'aiModels', 'chats', 'aiSettings', 'imports',
+  'agentPolicies', 'agentOks', 'agentLinks',
 ] as const;
 export type Collection = (typeof COLLECTIONS)[number];
 

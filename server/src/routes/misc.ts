@@ -144,7 +144,9 @@ export default async function miscRoutes(app: FastifyInstance) {
   app.get('/api/keys/me', async (req) => {
     const k = (await findKey(req.cookies[COOKIE.session], ['session'])) ?? (await findKey(bearer(req), ['session', 'app']));
     if (!k) throw new HttpError(401, 'unauthenticated', 'Sign in required');
-    return { id: k._id, name: k.name, kind: k.kind, scopes: k.scopes, assistant: k.assistant ?? null, createdAt: k.createdAt, expiresAt: k.expiresAt, lastUsedAt: k.lastUsedAt };
+    // An assistant also learns its agent permissions here: what it may do for the owner, and what always asks first.
+    const agent = k.kind === 'app' && k.contactId ? await (await import('../agent/whoami.js')).agentRules(k.contactId) : null;
+    return { id: k._id, name: k.name, kind: k.kind, scopes: k.scopes, assistant: k.assistant ?? null, ...(agent ? { agent } : {}), createdAt: k.createdAt, expiresAt: k.expiresAt, lastUsedAt: k.lastUsedAt };
   });
 
   /**

@@ -163,7 +163,7 @@ export async function identityShown(s: Extract<PublicSection, { type: 'identity'
  * for statements from Big Dipper itself; otherwise the issuer's own check page. LD_VERIFY_CHECK_URL overrides it.
  */
 const BD_DEFAULT = 'https://big-dipper-service.onrender.com';
-const checkPage = (issuer: string) => process.env.LD_VERIFY_CHECK_URL?.replace(/\/+$/, '') || (issuer === BD_DEFAULT && config.bigDipperUrl === BD_DEFAULT ? 'https://thebigdipper.org/check' : `${issuer}/verify/check`);
+export const checkPage = (issuer: string) => process.env.LD_VERIFY_CHECK_URL?.replace(/\/+$/, '') || (issuer === BD_DEFAULT && config.bigDipperUrl === BD_DEFAULT ? 'https://thebigdipper.org/check' : `${issuer}/verify/check`);
 
 async function identityView(s: Extract<PublicSection, { type: 'identity' }>) {
   const x = await identityShown(s);
