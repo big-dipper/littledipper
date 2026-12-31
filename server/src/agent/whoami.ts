@@ -15,7 +15,7 @@ export async function agentRules(partyId: string) {
     sitesSee: await (async () => {
       const { shown, identity } = await shownIdentity(FACTS.filter((f) => p.facts[f.key] !== 'off').map((f) => f.key));
       const facts = FACTS.filter((f) => p.facts[f.key] !== 'off').map((f) => ({ fact: f.key, label: f.label, ...(p.facts[f.key] === 'ask' ? { asksFirst: true } : {}) }));
-      return [...(identity?.disclosures.person ? [{ fact: 'person', label: 'A real person (a live selfie matched to the ID)' }] : []), ...facts.map((f) => (f.fact === 'name' ? { ...f, verified: shown.nameVerified } : shown.verified ? f : { ...f, notShownUntilVerified: true }))];
+      return [...(identity?.disclosures.person ? [{ fact: 'person', label: 'A real person (a live selfie matched to the ID)' }] : []), ...facts.map((f) => (f.fact === 'name' ? { ...f, value: shown.name, verified: shown.nameVerified } : shown.verified ? f : { ...f, notShownUntilVerified: true }))];
     })(),
   };
 }
