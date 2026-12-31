@@ -143,7 +143,10 @@ export async function startVerification(sameDevice: boolean): Promise<{ url: str
   if (p.missing.length) throw bad('profile_needed', `Add your ${p.missing.join(' and ')} to your profile first: your ID has to match them.`);
   // On one device, the checking service sends them back here; from a scanned code, the phone says "go back".
   const returnTo = sameDevice ? `${canonicalUrl(await getNode())}${VERIFY_PAGE}?verify=back` : null;
-  const r = await callBigDipper<{ url: string }>('verify.start', { returnTo, expect: { legalName: p.legalName, birthDate: p.birthDate } });
+  // The name they go by goes too: Big Dipper signs it as the one name an agent ID shows, if it matches the ID.
+  const pp = await ctx.store.get<PublicProfileDoc>('publicProfile', 'public');
+  const name = (await publicName(pp ?? null)) || null;
+  const r = await callBigDipper<{ url: string }>('verify.start', { returnTo, expect: { legalName: p.legalName, birthDate: p.birthDate, ...(name ? { name } : {}) } });
   await save({ startedAt: new Date().toISOString(), remote: { ...((await getNode()).verification?.remote ?? emptyRemote()), state: 'checking', reason: null } });
   return r;
 }

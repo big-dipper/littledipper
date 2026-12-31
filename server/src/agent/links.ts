@@ -49,6 +49,25 @@ export async function linkLine(l: AgentLinkDoc) {
 }
 
 /**
+ * Big Dipper's signed answer to "does this statement still stand?", fetched by the node and handed on with the
+ * vouch, so Big Dipper never learns who is checking. Kept for a few hours; the checker asks Big Dipper itself when
+ * it's missing or stale.
+ */
+const statusCache = new Map<string, { at: number; v: unknown }>();
+async function signedStatus(url: string | undefined): Promise<unknown> {
+  if (!url || !/^https?:\/\//.test(url)) return null;
+  const hit = statusCache.get(url);
+  if (hit && Date.now() - hit.at < 3 * 3600_000) return hit.v;
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(4000) });
+    const v = r.ok ? await r.json() as { signature?: string } : null;
+    const good = v && typeof v.signature === 'string' ? v : null;
+    statusCache.set(url, { at: Date.now(), v: good });
+    return good;
+  } catch { return hit?.v ?? null; }
+}
+
+/**
  * What the check page reads. With ?challenge= the node signs everything it says with its own key, so a copy
  * served from somewhere else doesn't pass.
  */
@@ -61,7 +80,7 @@ export async function vouch(l: AgentLinkDoc, challenge: string | null) {
     assistant: l.assistant, purpose: l.purpose, recipient: l.recipient, summary: l.summary, kind: l.kind,
     createdAt: l.createdAt, expiresAt: l.expiresAt,
     shown: { name: shown.name, nameVerified: shown.nameVerified, ...shown.values },
-    identity,
+    identity: identity ? { ...identity, status: await signedStatus((identity.statement as { status?: string }).status) } : null,
   };
   if (!challenge) return body;
   const proof = { challenge, at: new Date().toISOString() };
