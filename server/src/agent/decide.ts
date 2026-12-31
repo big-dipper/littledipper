@@ -51,6 +51,9 @@ export function sensitiveIn(text: string): ExceptionId | null {
     const d = m[0].replace(/\D/g, '');
     if (d.length >= 13 && d.length <= 19 && luhn(d)) return 'money';
   }
+  // A card split across fields, four digits at a time ("cc1": "4242", "cc2": "4242", …).
+  const fours = [...text.matchAll(/(?<!\d)\d{4}(?!\d)/g)].map((m) => m[0]);
+  for (let i = 0; i + 4 <= fours.length; i++) if (luhn(fours.slice(i, i + 4).join(''))) return 'money';
   if (/(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)/.test(text)) return 'sensitive';
   if (/\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){3,7}\b/.test(text)) return 'money'; // IBAN
   for (const m of text.matchAll(/(routing|aba|account)[^0-9]{0,24}(\d{9})(?!\d)/gi)) if (aba(m[2]) || /account/i.test(m[1])) return 'money';
@@ -111,7 +114,10 @@ export async function decide(a: Ask, approved = false): Promise<Decision> {
   const need = (id: ExceptionId, reason: string, canAdd = false): Decision => ({ ok: false, needsOk: { exception: id, reason, canAdd }, facts });
 
   // 1–4: always ask, every time.
-  const hard = a.body ? sensitiveIn(a.body) : null;
+  // What goes out: the body, and the address too (a number can ride in the query or the path), decoded.
+  let where = `${a.path ?? ''}`;
+  try { where = decodeURIComponent(where); } catch { /* keep it as is */ }
+  const hard = sensitiveIn(`${where}\n${a.body ?? ''}`);
   if (hard) return need(hard, hard === 'money' ? 'It would send a card or bank account number.' : 'It would send a sensitive detail, like an ID number or a password.');
   if (a.kind === 'request' && moneyPlace(a.host, a.path)) return need('money', 'It’s a page where money changes hands.');
   for (const i of a.involves ?? []) {

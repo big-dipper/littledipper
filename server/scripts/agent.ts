@@ -90,6 +90,7 @@ const site = http.createServer((req, res) => {
 async function main() {
   // Unit checks first.
   ok(sensitiveIn('card 4242 4242 4242 4242 exp') === 'money' && sensitiveIn('order 1234 5678') === null, 'a card number is caught, an ordinary number isn’t');
+  ok(sensitiveIn('{"cc1":"4242","cc2":"4242","cc3":"4242","cc4":"4242"}') === 'money' && sensitiveIn('4242-4242-4242-4242') === 'money' && sensitiveIn('call 2026 or 1999, room 1234, 5678') === null, 'a card split into fields, or with dashes, is caught too');
   ok(sensitiveIn('ssn 123-45-6789') === 'sensitive' && sensitiveIn('{"password": "x"}') === 'sensitive', 'an SSN or a password is caught');
   ok(privateAddress('10.1.2.3') && privateAddress('169.254.169.254') && privateAddress('::1') && privateAddress('::ffff:127.0.0.1') && privateAddress('fd00::1') && !privateAddress('93.184.216.34'), 'private and internal addresses are refused, public ones aren’t');
 
@@ -162,6 +163,12 @@ async function main() {
     const card = { url: siteUrl, method: 'POST', purpose: 'ask-questions', summary: 'Paying', body: 'card=4242424242424242' };
     const c1 = await mcp('send_request', card);
     ok(c1.out.status === 'needs_ok' && (await owner.call('GET', `/api/agent/oks/${c1.out.okId}`)).exception === 'money', 'a card number always asks, even for a purpose it has');
+    const inUrl = await mcp('send_request', { url: `${siteUrl}&card=4242424242424242`, method: 'GET', purpose: 'ask-questions', summary: 'Looking something up' });
+    ok(inUrl.out.status === 'needs_ok', 'a card number in the address always asks too');
+    const split = await mcp('send_request', { url: siteUrl, method: 'POST', purpose: 'ask-questions', summary: 'A form', body: JSON.stringify({ a: '4242', b: '4242', c: '4242', d: '4242' }) });
+    ok(split.out.status === 'needs_ok', 'so does a card split across fields, with nothing declared');
+    const declared = await mcp('send_request', { url: siteUrl, method: 'POST', purpose: 'ask-questions', summary: 'Paying a bill', involves: ['money'], body: JSON.stringify({ test: 'phone bill payment, no card details' }) });
+    ok(declared.out.status === 'needs_ok' && !(await owner.call('GET', `/api/agent/oks/${declared.out.okId}`)).canAdd, 'money declared always asks, and can only be allowed once');
     await owner.call('POST', `/api/agent/oks/${c1.out.okId}/decide`, { choice: 'decline' });
     const c2 = await mcp('send_request', { ...card, okId: c1.out.okId });
     ok(c2.isError && /declined/.test(String(c2.out)), 'once the owner says no, it stays no');

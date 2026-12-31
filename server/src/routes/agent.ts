@@ -234,7 +234,7 @@ export default async function agentRoutes(app: FastifyInstance) {
 
     const needsCheck = purposeId === 'create-free-accounts';
     const siteChecks = needsCheck ? await siteChecksAgentIds(new URL(url.origin)) : undefined;
-    const r = await act(k, { partyId: k.contactId, kind: 'request', purpose: purposeId, host: url.host, path: url.pathname, method, body: body ?? undefined, involves, siteChecks },
+    const r = await act(k, { partyId: k.contactId, kind: 'request', purpose: purposeId, host: url.host, path: url.pathname + url.search, method, body: body ?? undefined, involves, siteChecks },
       { kind: 'request', method, url: url.toString(), body, purpose: purposeId, involves: [...involves].sort() },
       { okId: b.okId ? String(b.okId) : undefined, summary, detail: { method, url: url.toString() } });
     if (!r.go) return reply.code(r.status === 'needs_ok' ? 202 : 403).send(r);
